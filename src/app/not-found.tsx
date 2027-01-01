@@ -11,7 +11,7 @@ export default function NotFound() {
           className="py-6"
           title="This page doesn’t exist"
           description="The link may be old or mistyped."
-          action={<ButtonLink href="/">Go to dashboard</ButtonLink>}
+          action={<ButtonLink href="/dashboard">Go to dashboard</ButtonLink>}
         />
       </div>
     </main>

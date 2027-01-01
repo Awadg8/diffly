@@ -23,7 +23,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Work",
     items: [
-      { href: "/", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/projects", label: "Projects", icon: FolderClosed },
       { href: "/change-requests", label: "Change requests", icon: GitPullRequestArrow },
       { href: "/incoming", label: "Incoming requests", icon: Inbox },
@@ -47,7 +47,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 ];
 
 export const isActivePath = (pathname: string, href: string) =>
-  href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+  pathname === href || pathname.startsWith(`${href}/`);
 
 const LABELS: Record<string, string> = {
   ...Object.fromEntries(NAV_GROUPS.flatMap((g) => g.items.map((i) => [i.href.slice(1), i.label]))),
@@ -58,7 +58,6 @@ const LABELS: Record<string, string> = {
 
 export function breadcrumbs(pathname: string): { label: string; href: string }[] {
   const segments = pathname.split("/").filter(Boolean);
-  if (!segments.length) return [{ label: "Dashboard", href: "/" }];
   return segments.map((segment, index) => ({
     label: LABELS[segment] ?? (/^(CR|PRJ)-/.test(segment) ? segment : "Details"),
     href: `/${segments.slice(0, index + 1).join("/")}`,

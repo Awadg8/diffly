@@ -21,14 +21,17 @@ const loginSchema = z.object({
 });
 const resetSchema = loginSchema.pick({ email: true });
 
+/** Where people land after signing in. The shell there also explains missing access. */
+const HOME = "/dashboard";
+
 /** Only same-site paths, so a crafted link can't send people elsewhere after sign-in. */
 function safeNext(value: string | null): string {
-  if (!value) return "/";
+  if (!value) return HOME;
   try {
     const url = new URL(value, window.location.origin);
-    return url.origin === window.location.origin && value.startsWith("/") ? url.pathname + url.search : "/";
+    return url.origin === window.location.origin && value.startsWith("/") ? url.pathname + url.search : HOME;
   } catch {
-    return "/";
+    return HOME;
   }
 }
 
@@ -49,7 +52,7 @@ export function LoginScreen() {
   const signedIn = auth.status === "ready" || auth.status === "noAccess" || auth.status === "profileError";
 
   useEffect(() => {
-    if (signedIn) router.replace(auth.status === "ready" ? safeNext(params.get("next")) : "/");
+    if (signedIn) router.replace(auth.status === "ready" ? safeNext(params.get("next")) : HOME);
   }, [signedIn, auth.status, params, router]);
 
   if (auth.status === "unconfigured") return <SetupScreen />;

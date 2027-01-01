@@ -22,7 +22,7 @@ npm install
 npm run dev:local
 ```
 
-This starts the Firebase emulators and the app at http://localhost:3000. In a second terminal, add example data:
+This starts the Firebase emulators and the app at http://localhost:3000. The public homepage is at `/`, and the app itself starts at `/dashboard`. In a second terminal, add example data:
 
 ```bash
 npm run seed:local

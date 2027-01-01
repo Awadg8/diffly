@@ -71,7 +71,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       )}
     >
       <div className={cn("flex h-13 items-center px-4", collapsed && "justify-center px-0")}>
-        <Link href="/">{collapsed ? <BrandMark /> : <Wordmark />}</Link>
+        <Link href="/dashboard">{collapsed ? <BrandMark /> : <Wordmark />}</Link>
       </div>
       <NavLinks collapsed={collapsed} />
       <div className={cn("p-2", collapsed && "flex justify-center")}>
