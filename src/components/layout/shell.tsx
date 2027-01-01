@@ -36,7 +36,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (auth.status !== "signedOut") return;
     const target = pathname + window.location.search;
-    router.replace(target === "/" ? "/login" : `/login?next=${encodeURIComponent(target)}`);
+    router.replace(target === "/dashboard" ? "/login" : `/login?next=${encodeURIComponent(target)}`);
   }, [auth.status, pathname, router]);
 
   if (auth.status === "unconfigured") return <SetupScreen />;

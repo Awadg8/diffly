@@ -1,0 +1,206 @@
+"use client";
+
+import { useTheme } from "next-themes";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { SOURCE_LABELS, STATUS_LABELS } from "@/lib/domain/constants";
+import { cn } from "@/lib/cn";
+import { BOARD_STATUSES } from "./board";
+import { EntryLink } from "./entry-link";
+import type { SceneHandle } from "./scene";
+import { Words } from "./words";
+
+const clamp = (n: number) => Math.min(Math.max(n, 0), 1);
+
+/** The sections told by the 3D scene. Each is held on screen while scrolling plays it through. */
+export function Story() {
+  const root = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const handle = useRef<SceneHandle>(null);
+  const [column, setColumn] = useState(0);
+  const [shown, setShown] = useState(false);
+  const dark = useTheme().resolvedTheme === "dark";
+  const darkNow = useRef(dark);
+
+  useEffect(() => {
+    darkNow.current = dark;
+    handle.current?.setDark(dark);
+  }, [dark]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const sections = [...root.current!.querySelectorAll("section")];
+
+    /** Section n runs from 2n to 2n + 1 while it is held, and moves on to the next in the unit after. */
+    const position = () => {
+      // On small screens the scene covers the top, and sections are held below it.
+      const top = wide.matches ? 0 : window.innerHeight * 0.46;
+      const room = window.innerHeight - top;
+      let at = 0;
+      sections.forEach((section, n) => {
+        const rect = section.getBoundingClientRect();
+        const passed = top - rect.top;
+        if (passed < 0) return;
+        const held = Math.max(rect.height - room, 1);
+        at = passed <= held ? 2 * n + passed / held : 2 * n + 1 + clamp((passed - held) / room);
+      });
+      return at;
+    };
+    /** The scene has nothing to move on to after the last section. */
+    const progress = () => Math.min(position(), sections.length * 2 - 1);
+
+    let frame = 0;
+    const tall = window.matchMedia("(min-height: 35rem)");
+    const animateText = () => {
+      const at = position();
+      sections.forEach((section, n) => {
+        const style = section.style;
+        if (motion.matches || !tall.matches) {
+          for (const name of ["--reveal", "--read", "--leave"]) style.removeProperty(name);
+          return;
+        }
+        // The old text is gone before the new text starts to appear.
+        if (n > 0) style.setProperty("--reveal", clamp((at - 2 * n + 0.4) / 0.5).toFixed(3));
+        if (n > 0) style.setProperty("--read", clamp((at - 2 * n) / 0.55).toFixed(3));
+        // On large screens the last text leaves beside the scene, so it can stay.
+        const stays = wide.matches && n === sections.length - 1;
+        style.setProperty("--leave", stays ? "0" : clamp((at - 2 * n - 1) / (wide.matches ? 0.4 : 0.16)).toFixed(3));
+      });
+    };
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(animateText);
+    };
+    animateText();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+
+    // The font has to be there before it can be drawn on the blocks.
+    void Promise.all([import("./scene"), document.fonts.ready])
+      .then(([{ createScene }]) => {
+        if (cancelled) return;
+        handle.current = createScene({ canvas: canvas.current!, progress, still: motion.matches, onColumn: setColumn });
+        handle.current.setDark(darkNow.current);
+        setShown(true);
+      })
+      // Without WebGL the text stands on its own.
+      .catch((error: unknown) => console.warn("[diffly] The homepage scene could not start", error));
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      handle.current?.dispose();
+      handle.current = null;
+    };
+  }, []);
+
+  return (
+    <div ref={root} className="relative">
+      {/* On large screens the scene lies behind the whole story and leaves with it. On small ones it sits above the text. */}
+      <div className="contents lg:absolute lg:inset-0 lg:block">
+        <div className="sticky top-0 z-10 hidden h-[46dvh] pt-14 tall:block motion-reduce:bg-bg lg:z-0 lg:h-dvh lg:pt-0 lg:pl-[42%] motion-reduce:lg:bg-transparent">
+          <canvas
+            ref={canvas}
+            aria-hidden
+            className={cn("block size-full transition-opacity duration-700", shown ? "opacity-100" : "opacity-0")}
+          />
+        </div>
+      </div>
+
+      <Chapter first>
+        <h1 className="text-[clamp(2.75rem,6vw,5.5rem)] leading-[0.98] font-semibold tracking-[-0.045em] text-balance">
+          <Words effect="word-rise">Every change, under control.</Words>
+        </h1>
+        <Lead rise>
+          Diffly is one place for every request to change a website: who asked for it, who did the work and how long it took.
+        </Lead>
+        <div className="mt-8">
+          <div className="word-rise" style={{ "--i": 9 } as CSSProperties}>
+            <EntryLink large />
+          </div>
+        </div>
+      </Chapter>
+
+      <Chapter>
+        <Title>Requests come from everywhere. They land in one inbox.</Title>
+        <Lead>
+          Record a request from any source, or import it from Gmail. Each one waits as a draft until an admin or project manager has checked it.
+        </Lead>
+        <ul className="block-reveal mt-8 flex flex-wrap gap-x-5 gap-y-2 text-base text-muted">
+          {Object.values(SOURCE_LABELS).map((label) => (
+            <li key={label}>{label}</li>
+          ))}
+        </ul>
+      </Chapter>
+
+      <Chapter>
+        <Title>Always know where a change stands.</Title>
+        <Lead>Every request has a status, a priority, the people working on it and the hours they logged.</Lead>
+        <ol className="block-reveal mt-8 flex flex-wrap gap-x-5 gap-y-2 text-base">
+          {BOARD_STATUSES.map((status, index) => (
+            <li key={status} className={cn("transition-colors duration-300", index === column ? "text-accent" : "text-muted")}>
+              {STATUS_LABELS[status]}
+            </li>
+          ))}
+        </ol>
+      </Chapter>
+
+      <Chapter>
+        <Title>When the same thing changes again, you see the whole chain.</Title>
+        <Lead>
+          A new change to finished work becomes a follow-up, linked to the requests before it. Open any one of them to see how the feature got here.
+        </Lead>
+      </Chapter>
+
+      <Chapter>
+        <Title>See what repeated changes cost.</Title>
+        <Lead>
+          Reports add up the hours spent on repeats, and show which pages, projects and departments change most, month by month.
+        </Lead>
+      </Chapter>
+    </div>
+  );
+}
+
+function Chapter({ first, children }: { first?: boolean; children: ReactNode }) {
+  return (
+    <section
+      className={cn(
+        "relative mx-auto max-w-[1400px] px-5 sm:px-10",
+        first ? "tall:motion-safe:h-[100dvh] tall:motion-safe:lg:h-[160dvh]" : "tall:motion-safe:h-[150dvh] tall:motion-safe:lg:h-[230dvh]",
+      )}
+    >
+      <div
+        className="flex items-center py-16 tall:sticky tall:top-[46dvh] tall:min-h-[54dvh] tall:py-6 tall:lg:top-0 tall:lg:min-h-dvh"
+        style={{
+          opacity: "calc(1 - var(--leave, 0))",
+          transform: "translateY(calc(var(--leave, 0) * -2.5rem))",
+        }}
+      >
+        <div className={cn("w-full", first ? "lg:max-w-[44%]" : "max-w-xl lg:max-w-[36%]")}>{children}</div>
+      </div>
+    </section>
+  );
+}
+
+const Title = ({ children }: { children: string }) => (
+  <h2 className="text-[clamp(1.75rem,3.2vw,3rem)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance">
+    <Words effect="word-reveal">{children}</Words>
+  </h2>
+);
+
+/** The first one rises with the page. The others light up word by word while scrolling. */
+const Lead = ({ rise, children }: { rise?: boolean; children: string }) => (
+  <p
+    className={cn(
+      "mt-5 max-w-[34rem] text-[1.0625rem] leading-relaxed text-pretty",
+      rise ? "word-rise text-muted" : "block-reveal text-fg",
+    )}
+    style={rise ? ({ "--i": 5 } as CSSProperties) : undefined}
+  >
+    {rise ? children : <Words effect="word-read">{children}</Words>}
+  </p>
+);

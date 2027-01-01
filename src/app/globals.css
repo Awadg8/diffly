@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Enough height to hold a homepage section in place while it scrolls. */
+@custom-variant tall (@media (min-height: 35rem));
 
 :root {
   color-scheme: light;
@@ -126,6 +128,38 @@
     opacity: 0;
   }
 }
+
+/* Homepage text. Scripts set --reveal and --read from 0 to 1 on a parent; without them all text shows. */
+@media (prefers-reduced-motion: no-preference) {
+  .word-rise {
+    display: inline-block;
+    animation: word-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(var(--i) * 80ms + 100ms);
+  }
+  .word-reveal {
+    --t: clamp(0, (var(--reveal, 1) * (var(--n) + 3) - var(--i)) / 3, 1);
+    display: inline-block;
+    opacity: var(--t);
+    filter: blur(calc((1 - var(--t)) * 8px));
+    transform: translateY(calc((1 - var(--t)) * 0.6em));
+  }
+  .word-read {
+    opacity: calc(0.22 + 0.78 * clamp(0, (var(--read, 1) * (var(--n) + 4) - var(--i)) / 4, 1));
+  }
+  .block-reveal {
+    --t: clamp(0, var(--reveal, 1) * 2 - 1, 1);
+    opacity: var(--t);
+    transform: translateY(calc((1 - var(--t)) * 1.25rem));
+  }
+}
+@keyframes word-rise {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(0.55em);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
