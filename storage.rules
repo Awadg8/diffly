@@ -1,0 +1,29 @@
+rules_version = '2';
+
+// Browsers may only drop a file into their own staging folder. The server checks it,
+// moves it to attachments/ and serves it back after checking access.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /uploads/{userId}/{uploadId}/{fileName} {
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.role in ['ADMIN', 'PROJECT_MANAGER', 'DEVELOPER', 'REQUESTER']
+        && request.resource.size > 0
+        && request.resource.size <= 15 * 1024 * 1024
+        && request.resource.contentType in [
+          'image/png', 'image/jpeg', 'image/webp', 'image/gif',
+          'application/pdf', 'text/plain',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.ms-excel',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/wav', 'audio/ogg', 'audio/webm',
+          'video/mp4'
+        ];
+    }
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
