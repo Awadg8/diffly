@@ -346,7 +346,7 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
     accent.set(dark ? "#3b82f6" : "#2563eb");
     inkAccent.copy(accent);
     inkText.set(dark ? "#f4f5f7" : "#14161b");
-    ambient.intensity = dark ? 2.2 : 2.9;
+    ambient.intensity = dark ? 2.2 : 3.6;
     key.intensity = dark ? 2.4 : 1.9;
     draw();
   }
