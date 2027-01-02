@@ -12,6 +12,8 @@ import { ASKS, CHAIN, OWN_ID, TASKS } from "./sample";
 const PAPER = "#f00";
 const TEXT = "#0f0";
 const ACCENT = "#00f";
+/** No ink, to cut something out of what is already drawn. */
+const NONE = "#000";
 
 const PX = 236;
 const SIZE = 2048;
@@ -38,15 +40,20 @@ class Pen {
   ) {}
 
   /** Coordinates run from the centre of the block, in world units, y down. */
-  text(s: string, x: number, y: number, size: number, ink = TEXT, options: { weight?: number; alpha?: number; align?: CanvasTextAlign } = {}) {
+  text(s: string, x: number, y: number, size: number, ink = TEXT, options: { weight?: number; alpha?: number; align?: CanvasTextAlign; spacing?: number } = {}) {
     const { c } = this;
-    c.font = `${options.weight ?? 500} ${size}px ${this.font}`;
+    c.save();
+    c.translate(x, y);
+    // Drawn large and scaled down, because browsers round the letter widths of tiny type.
+    c.scale(size / 100, size / 100);
+    c.font = `${options.weight ?? 500} 100px ${this.font}`;
+    c.letterSpacing = `${options.spacing ?? 0}px`;
     c.textAlign = options.align ?? "left";
     c.textBaseline = "middle";
     c.globalAlpha = options.alpha ?? 1;
     c.fillStyle = ink;
-    c.fillText(s, x, y);
-    c.globalAlpha = 1;
+    c.fillText(s, 0, 0);
+    c.restore();
   }
   /** Breaks a text into at most `lines` lines that fit the width, and ends it with an ellipsis if it is longer. */
   wrap(s: string, width: number, size: number, lines: number, weight = 600): string[] {
@@ -149,12 +156,13 @@ const line = (w: number, h: number, s: string, size: number, options: { weight?:
   draw: (p) => p.text(s, -w / 2 + 0.09, 0.005, size, TEXT, options),
 });
 
-const tile = (name: string, draw: (p: Pen) => void): Face => ({
+const tile = (name: string, note: string, draw: (p: Pen) => void): Face => ({
   w: 1.22,
   h: 1.3,
   draw: (p) => {
     draw(p);
-    p.text(name, -0.46, 0.4, 0.14, TEXT, { weight: 600 });
+    p.text(name, -0.46, 0.3, 0.125, TEXT, { weight: 600 });
+    p.text(note, -0.46, 0.46, 0.09, TEXT, { alpha: 0.55 });
   },
 });
 
@@ -182,30 +190,33 @@ const FACES: Record<string, Face> = {
     h: 0.28,
     draw: (p) => p.text("Follow-up", 0, 0.003, 0.12, ACCENT, { weight: 600, align: "center" }),
   },
-  "page:7": tile("Assigned to", (p) => {
-    [-0.2, 0.2].forEach((x) => {
-      p.disc(TEXT, x, -0.3, 0.1, 0.6);
-      p.fill(TEXT, 0.6, () => p.c.arc(x, 0.06, 0.18, Math.PI, 0));
-    });
-    p.disc(ACCENT, 0, -0.24, 0.12);
-    p.fill(ACCENT, 1, () => p.c.arc(0, 0.16, 0.22, Math.PI, 0));
-  }),
-  "page:8": tile("Work logs", (p) => {
-    p.stroke(TEXT, 0.05, () => p.c.arc(0, -0.16, 0.31, 0, Math.PI * 2), 0.72);
-    p.stroke(ACCENT, 0.05, () => {
-      p.c.moveTo(0, -0.34);
-      p.c.lineTo(0, -0.16);
-      p.c.lineTo(0.13, -0.08);
+  "page:7": tile("Assigned to", "Lena Fischer", (p) => {
+    // Overlapping portraits, the one who does the work in front.
+    (["PS", "TM", "LF"] as const).forEach((initials, i) => {
+      const x = 0.33 - i * 0.3;
+      const own = i === 2;
+      p.disc(NONE, x, -0.2, 0.215);
+      p.disc(own ? ACCENT : TEXT, x, -0.2, 0.185, own ? 1 : 0.16);
+      p.text(initials, x, -0.195, 0.125, own ? PAPER : TEXT, { weight: 600, align: "center" });
     });
   }),
-  "page:9": tile("Activity", (p) => {
-    p.stroke(TEXT, 0.03, () => {
-      p.c.moveTo(-0.3, -0.4);
-      p.c.lineTo(-0.3, 0.08);
-    }, 0.5);
-    [-0.4, -0.16, 0.08].forEach((y, i) => {
-      p.disc(i === 0 ? ACCENT : TEXT, -0.3, y, 0.065);
-      p.box(TEXT, -0.14, y - 0.025, 0.5 - i * 0.1, 0.05, 0.025, 0.6);
+  "page:8": tile("Work logs", "Time spent", (p) => {
+    p.stroke(TEXT, 0.045, () => p.c.arc(-0.24, -0.2, 0.2, 0, Math.PI * 2), 0.16);
+    p.stroke(ACCENT, 0.045, () => p.c.arc(-0.24, -0.2, 0.2, -Math.PI / 2, Math.PI * 0.85));
+    p.text("3 h", -0.24, -0.195, 0.125, TEXT, { weight: 600, align: "center" });
+    [0.16, 0.25, 0.12, 0.32].forEach((h, i) => p.box(i === 3 ? ACCENT : TEXT, 0.09 + i * 0.1, -h, 0.055, h, 0.02, i === 3 ? 1 : 0.28));
+  }),
+  "page:9": tile("Activity", "Newest first", (p) => {
+    p.stroke(TEXT, 0.012, () => {
+      p.c.moveTo(-0.41, -0.4);
+      p.c.lineTo(-0.41, 0.04);
+    }, 0.35);
+    [-0.4, -0.18, 0.04].forEach((y, i) => {
+      if (i === 0) p.disc(ACCENT, -0.41, y, 0.075, 0.3);
+      p.disc(NONE, -0.41, y, 0.055);
+      p.disc(i === 0 ? ACCENT : TEXT, -0.41, y, 0.042, i === 0 ? 1 : 0.6);
+      p.box(TEXT, -0.27, y - 0.045, 0.52 - i * 0.09, 0.036, 0.018, 0.75);
+      p.box(TEXT, -0.27, y + 0.02, 0.34 + i * 0.07, 0.026, 0.013, 0.25);
     });
   }),
   "page:10": line(3, 0.16, "Every edit is recorded, with who made it and when.", 0.095),
@@ -213,13 +224,18 @@ const FACES: Record<string, Face> = {
     w: 4,
     h: 0.5,
     draw: (p) => {
-      p.text("Repeated changes", -1.85, 0, 0.14, TEXT, { weight: 600 });
+      p.text("Repeated changes", -1.82, 0, 0.135, TEXT, { weight: 600 });
       // The chain in small, the newest at the end.
-      p.stroke(TEXT, 0.02, () => {
+      p.stroke(TEXT, 0.014, () => {
         p.c.moveTo(0.5, 0);
         p.c.lineTo(1.75, 0);
       }, 0.5);
-      [0, 1, 2, 3, 4].forEach((i) => p.disc(i === 4 ? ACCENT : TEXT, 0.5 + i * 0.3125, 0, i === 4 ? 0.085 : 0.06));
+      [0, 1, 2, 3, 4].forEach((i) => {
+        const x = 0.5 + i * 0.3125;
+        if (i === 4) p.disc(ACCENT, x, 0, 0.12, 0.28);
+        p.disc(NONE, x, 0, 0.07);
+        p.disc(i === 4 ? ACCENT : TEXT, x, 0, i === 4 ? 0.07 : 0.042, i === 4 ? 1 : 0.75);
+      });
     },
   },
   // The feature, as each request in the chain changed it. Newest first.
@@ -234,6 +250,20 @@ const FACES: Record<string, Face> = {
           w,
           h,
           draw: (p) => {
+            // A picture in the corner, since this is the part of the page that shows one.
+            p.c.save();
+            p.c.beginPath();
+            p.c.rect(-w / 2, -h / 2, w, h);
+            p.c.clip();
+            p.disc(ink, w * 0.3, -h * 0.24, h * 0.11, 0.2);
+            [0.1, 0.13].forEach((alpha, k) =>
+              p.fill(ink, alpha, () => {
+                p.c.moveTo(w * (0.02 + k * 0.2), h / 2);
+                p.c.lineTo(w * (0.28 + k * 0.1), h * (-0.04 + k * 0.12));
+                p.c.lineTo(w * (0.62 + k * 0.1), h / 2);
+              }),
+            );
+            p.c.restore();
             p.text(`${nth} change`, left, -h / 2 + 0.19, 0.12, ink, { alpha: 0.85 });
             p.text(first, left, -size * 0.45, size, ink, { weight: 700 });
             p.text(second, left, size * 0.6, size, ink, { weight: 700 });

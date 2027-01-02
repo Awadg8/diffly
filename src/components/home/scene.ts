@@ -14,6 +14,7 @@ import {
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
+  PointLight,
   Quaternion,
   Ray,
   Raycaster,
@@ -25,9 +26,9 @@ import {
   WebGLRenderTarget,
   type WebGLProgramParametersWithUniforms,
 } from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { createFaces } from "./faces";
-import { BLOCKS, BOARD, boardColumn, CHART, COUNT, FLOOR, KEYFRAMES, LEAD, LOOSE, SLOTS, STILLS } from "./formations";
+import { BLOCKS, BOARD, boardColumn, CHART, COUNT, FLOOR, KEYFRAMES, LEAD, LOOSE, SHEETS, SLOTS, STILLS } from "./formations";
+import { createSlab, SLAB_POINT } from "./slab";
 import { createTurntable } from "./turntable";
 
 export interface SceneOptions {
@@ -63,21 +64,50 @@ export interface SceneHandle {
   dispose: () => void;
 }
 
-const RADIUS = 0.07;
 const MAX_STAGGER = 0.45;
 /** How far a block comes forward when it is pointed at. */
 const RAISE = 0.16;
 /** Seconds without input after which it only sways, and half the frames are enough. */
 const CALM = 0.6;
 
-/** Sizes each instance in the shader, so corners stay round instead of stretching with the block. */
+/** Sizes each instance in the shader, so corners and edges stay the same instead of stretching with the block. */
 function sizeInstances(shader: WebGLProgramParametersWithUniforms) {
   shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", "#include <common>\nattribute vec3 aSize;")
+    .replace("#include <common>", "#include <common>\nattribute vec3 aSize; attribute vec2 aOut;")
+    .replace("#include <begin_vertex>", SLAB_POINT);
+}
+
+/**
+ * A polished finish. What a photo studio's lights would look like in the surface is worked out per pixel,
+ * which needs no environment map: making one would freeze the page while it loads.
+ */
+function polish(shader: WebGLProgramParametersWithUniforms) {
+  shader.fragmentShader = shader.fragmentShader
     .replace(
-      "#include <begin_vertex>",
-      `float corner = min(${RADIUS.toFixed(3)}, min(aSize.x, min(aSize.y, aSize.z)) * 0.5);
-       vec3 transformed = sign(position) * (aSize * 0.5 - corner) + normal * corner;`,
+      "#include <common>",
+      `#include <common>
+       uniform float uSheen; uniform float uRim;
+       vec2 studio(vec3 r) {
+         // Long slanted lights beside the camera. Turning a block moves them over its face.
+         float angle = atan(r.x, r.z) + r.y * 0.55;
+         float band = 0.5 + 0.5 * cos(angle * 5.2 + 0.9);
+         float sheen = smoothstep(0.35, 1.0, band) * 0.75 + smoothstep(0.9, 0.97, band) * 0.25;
+         // One large light overhead and a narrow one at the side, which the edges catch.
+         float rim = smoothstep(0.35, 0.95, r.y) + 0.7 * smoothstep(0.75, 0.98, -r.x) + 0.25 * smoothstep(0.8, 1.0, r.x);
+         return vec2(sheen, rim);
+       }`,
+    )
+    .replace(
+      "#include <opaque_fragment>",
+      `vec3 towards = normalize(vViewPosition);
+       float facing = saturate(dot(normal, towards));
+       vec2 lights = studio(reflect(-towards, normal));
+       float flatness = smoothstep(0.9, 1.0, abs(vFront));
+       float glance = pow(1.0 - facing, 4.0);
+       vec3 cool = vec3(0.82, 0.93, 1.2) * (1.0 - vPrint);
+       outgoingLight += cool * lights.x * uSheen * (0.35 + 0.65 * flatness) * (1.0 + 3.0 * glance);
+       outgoingLight += cool * lights.y * uRim * (1.0 - flatness) * (0.5 + glance);
+       #include <opaque_fragment>`,
     );
 }
 
@@ -91,7 +121,7 @@ function printFaces(shader: WebGLProgramParametersWithUniforms) {
       "#include <common>",
       `#include <common>
        attribute vec4 aFrom; attribute vec4 aTo; attribute float aMix;
-       varying vec4 vFrom; varying vec4 vTo; varying float vMix; varying float vFront; varying vec2 vBackOnly;
+       varying vec4 vFrom; varying vec4 vTo; varying float vMix; varying float vFront; varying vec2 vBackOnly; varying vec2 vSpot; varying float vPrint;
        // Where the face is in the texture, then where this is on the face, from 0 to 1.
        vec4 printed(vec4 rect, vec2 at, vec2 size) {
          vec2 face = max(rect.zw, vec2(0.0001));
@@ -108,6 +138,8 @@ function printFaces(shader: WebGLProgramParametersWithUniforms) {
        vTo = printed(vec4(aTo.xy, abs(aTo.z), aTo.w), at, front);
        vBackOnly = vec2(aFrom.z < 0.0, aTo.z < 0.0);
        vMix = aMix;
+       vSpot = transformed.xy / front + 0.5;
+       vPrint = 1.0 - smoothstep(0.01, 0.04, aSize.z);
        vFront = normal.z;
        #include <project_vertex>`,
     );
@@ -116,7 +148,7 @@ function printFaces(shader: WebGLProgramParametersWithUniforms) {
       "#include <common>",
       `#include <common>
        uniform sampler2D uFaces; uniform vec3 uText; uniform vec3 uAccent;
-       varying vec4 vFrom; varying vec4 vTo; varying float vMix; varying float vFront; varying vec2 vBackOnly;
+       varying vec4 vFrom; varying vec4 vTo; varying float vMix; varying float vFront; varying vec2 vBackOnly; varying vec2 vSpot; varying float vPrint;
        // Nothing beyond the face's own edges, where the texture holds other faces.
        vec3 inksAt(vec4 at, float backOnly) {
          vec2 inside = step(vec2(0.0), at.zw) * step(at.zw, vec2(1.0));
@@ -126,12 +158,20 @@ function printFaces(shader: WebGLProgramParametersWithUniforms) {
     .replace(
       "#include <color_fragment>",
       `#include <color_fragment>
+       // Lit from above. Coloured blocks also run from a brighter to a deeper tone.
+       float fall = dot(vSpot, vec2(-0.35, 0.65)) + 0.35;
+       float tint = saturate((diffuseColor.b - diffuseColor.r) * 2.0);
+       diffuseColor.rgb *= mix(vec3(mix(0.86, 1.1, fall)), mix(vec3(0.5, 0.55, 0.82), vec3(1.5, 1.35, 1.12), fall), tint);
        vec3 inks = inksAt(vFrom, vBackOnly.x) * (1.0 - smoothstep(0.0, 0.45, vMix))
                  + inksAt(vTo, vBackOnly.y) * smoothstep(0.55, 1.0, vMix);
        // The flat side and its rounded edge, so nothing printed near the edge is cut off.
        inks *= step(0.15, abs(vFront));
        diffuseColor.rgb = diffuseColor.rgb * (1.0 - min(inks.r + inks.g + inks.b, 1.0))
-                        + vec3(1.0) * inks.r + uText * inks.g + uAccent * inks.b;`,
+                        + vec3(1.0) * inks.r + uText * inks.g + uAccent * inks.b;
+       // Of a block too thin to be a card only the print itself is there.
+       float inked = min(inks.r + inks.g + inks.b, 1.0);
+       vec3 pure = (vec3(1.0) * inks.r + uText * inks.g + uAccent * inks.b) / max(inked, 0.001);
+       diffuseColor = mix(diffuseColor, vec4(pure, inked), vPrint);`,
     );
 }
 
@@ -160,13 +200,15 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
   key.shadow.normalBias = 0.03;
   key.shadow.radius = 2.5;
   scene.add(key);
+  // The lead block's own colour, falling on what is around it. It sits inside the block, so its face stays even.
+  const glow = new PointLight(0xffffff, 0, 4, 1.2);
 
   const camera = new PerspectiveCamera(26, 1, 1, 80);
   const group = new Group();
   scene.add(group);
 
-  const geometry = new RoundedBoxGeometry(1, 1, 1, 3, RADIUS);
-  const material = new MeshStandardMaterial({ roughness: 0.42, metalness: 0 });
+  const geometry = createSlab();
+  const material = new MeshStandardMaterial({ roughness: 0.5, metalness: 0, transparent: true });
   const attribute = (itemSize: number) =>
     new InstancedBufferAttribute(new Float32Array(COUNT * itemSize), itemSize).setUsage(DynamicDrawUsage);
   const sizes = attribute(3);
@@ -180,10 +222,13 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
   const faces = createFaces(getComputedStyle(canvas).fontFamily, renderer.capabilities.getMaxAnisotropy());
   const inkText = new Color();
   const inkAccent = new Color();
+  const sheen = { value: 0 };
+  const rim = { value: 0 };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uFaces: { value: faces.texture }, uText: { value: inkText }, uAccent: { value: inkAccent } });
+    Object.assign(shader.uniforms, { uFaces: { value: faces.texture }, uText: { value: inkText }, uAccent: { value: inkAccent }, uSheen: sheen, uRim: rim });
     sizeInstances(shader);
     printFaces(shader);
+    polish(shader);
   };
   const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
   depth.onBeforeCompile = sizeInstances;
@@ -192,9 +237,11 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
   mesh.customDepthMaterial = depth;
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
-  group.add(mesh);
+  group.add(mesh, glow);
 
-  const neutral = new Color();
+  /** Colours of a card and of the page it lies on. */
+  const card = new Color();
+  const page = new Color();
   const accent = new Color();
   const color = new Color();
   const matrix = new Matrix4();
@@ -348,12 +395,15 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
       }
       const lift = raised[i]!;
       if (lift > 0) position.add(forward.set(0, 0, RAISE * lift).applyQuaternion(rotation));
+      if (i === LEAD) glow.position.copy(position).add(forward.set(0, 0, size.z / 2 - 0.02).applyQuaternion(rotation));
       matrix.compose(position, rotation, one);
       mesh.setMatrixAt(i, matrix);
       sizes.setXYZ(i, size.x, size.y, size.z);
       // The same print on both sides needs no fade.
       facesMix.setX(i, a.face === b.face ? 0 : t);
-      color.lerpColors(neutral, accent, MathUtils.lerp(a.accent, b.accent, t));
+      // What is too thin to be a card is print on the page itself.
+      color.lerpColors(page, card, i < SHEETS ? 0 : MathUtils.smoothstep(size.z, 0.01, 0.04));
+      color.lerp(accent, MathUtils.lerp(a.accent, b.accent, t));
       mesh.setColorAt(i, color.lerp(paper, lift * 0.14));
     }
     facesMix.needsUpdate = true;
@@ -444,12 +494,17 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
   };
 
   function setDark(dark: boolean) {
-    neutral.set(dark ? "#4a4d53" : "#eceef1");
-    accent.set(dark ? "#3b82f6" : "#2563eb");
-    inkAccent.copy(accent);
+    card.set(dark ? "#30343d" : "#ffffff");
+    page.set(dark ? "#1b1e24" : "#eceff4");
+    accent.set(dark ? "#2f74f5" : "#2563eb");
+    glow.color.copy(accent);
+    glow.intensity = dark ? 9 : 2.5;
+    sheen.value = dark ? 0.045 : 0.05;
+    rim.value = dark ? 0.5 : 0.35;
+    inkAccent.set(dark ? "#4d8dff" : "#2563eb");
     inkText.set(dark ? "#f4f5f7" : "#14161b");
-    ambient.intensity = dark ? 2.2 : 3.6;
-    key.intensity = dark ? 2.4 : 1.9;
+    ambient.intensity = dark ? 2.2 : 3.1;
+    key.intensity = dark ? 2.6 : 1.7;
     draw();
   }
 
