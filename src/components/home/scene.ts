@@ -26,8 +26,9 @@ import {
   WebGLRenderTarget,
   type WebGLProgramParametersWithUniforms,
 } from "three";
-import { createFaces } from "./faces";
-import { BLOCKS, BOARD, boardColumn, CHART, COUNT, FLOOR, KEYFRAMES, LEAD, LOOSE, SHEETS, SLOTS, STILLS } from "./formations";
+import { createDeck } from "./deck";
+import { ASPECT, createFaces } from "./faces";
+import { BLOCKS, BOARD, boardColumn, CHART, COUNT, FLOOR, KEYFRAMES, LEAD, LOOSE, pageOf, SHEETS, SLOTS, STILLS } from "./formations";
 import { createSlab, SLAB_POINT } from "./slab";
 import { createTurntable } from "./turntable";
 
@@ -65,7 +66,7 @@ export interface SceneHandle {
 }
 
 const MAX_STAGGER = 0.45;
-/** How far a block comes forward when it is pointed at. */
+/** How far a block comes forward while its details are open. */
 const RAISE = 0.16;
 /** Seconds without input after which it only sways, and half the frames are enough. */
 const CALM = 0.6;
@@ -124,7 +125,7 @@ function printFaces(shader: WebGLProgramParametersWithUniforms) {
        varying vec4 vFrom; varying vec4 vTo; varying float vMix; varying float vFront; varying vec2 vBackOnly; varying vec2 vSpot; varying float vPrint;
        // Where the face is in the texture, then where this is on the face, from 0 to 1.
        vec4 printed(vec4 rect, vec2 at, vec2 size) {
-         vec2 face = max(rect.zw, vec2(0.0001));
+         vec2 face = max(rect.zw * vec2(${ASPECT.toFixed(1)}, 1.0), vec2(0.0001));
          vec2 spot = at / (face * min(size.x / face.x, size.y / face.y)) + 0.5;
          return vec4(rect.xy + spot * rect.zw, spot);
        }`,
@@ -257,24 +258,37 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
     if (still) draw();
   }, (event) => {
     const hit = blockAt(event.clientX, event.clientY);
+    if (hit >= 0 && onDeck()) {
+      deck.deal(pageOf(hit), still);
+      onOpen(null, event.clientX, event.clientY);
+      onTurn();
+      if (still) draw();
+      return;
+    }
     onOpen(hit < 0 ? null : faceOf(hit)!, event.clientX, event.clientY);
   });
+  const deck = createDeck();
+  /** In the first section a click deals the pages. Elsewhere it opens a block. */
+  const onDeck = () => shown < 1.4;
+  const step = new Vector3();
+  const start = { position: new Vector3(), rotation: new Quaternion(), size: new Vector3() };
   const raycaster = new Raycaster();
   const ray = new Ray();
   const box = new Box3();
   const point = new Vector3();
   const forward = new Vector3();
-  const paper = new Color(0xffffff);
   /** How far each block has come forward, 0 to 1. */
   const raised = new Float32Array(COUNT);
   let raisedFace: string | null = null;
-  let hovered = -1;
   let mouse: Vector2 | null = null;
+  let glowing = 0;
   let cost = 1;
   let shownCost = 1;
   const pointer = { x: 0, y: 0, easedX: 0, easedY: 0 };
 
   let aspect = 1;
+  /** On small screens the scene is a strip above the text, with no room below it. */
+  let low = false;
   // Starting scattered makes the page assemble itself when it first appears.
   let shown = still ? stillFrame() : Math.max(progress(), LOOSE);
   let segment = -1;
@@ -345,15 +359,15 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
         hit = i;
       }
     }
+    if (hit >= 0 && onDeck()) return pageOf(hit) >= 0 ? hit : -1;
     return hit >= 0 && opens(faceOf(hit)) ? hit : -1;
   }
 
   function pointAtBlocks(delta: number) {
     const held = canvas.dataset.dragging !== undefined;
-    hovered = mouse && !held ? blockAt(mouse.x, mouse.y) : -1;
-    canvas.style.cursor = hovered >= 0 ? "pointer" : "";
+    canvas.style.cursor = mouse && !held && blockAt(mouse.x, mouse.y) >= 0 ? "pointer" : "";
     for (let i = 0; i < COUNT; i++) {
-      const target = i === hovered || (raisedFace !== null && faceOf(i) === raisedFace) ? 1 : 0;
+      const target = raisedFace !== null && faceOf(i) === raisedFace ? 1 : 0;
       if (Math.abs(target - raised[i]!) > 0.002) busyAt = Math.max(busyAt, time);
       raised[i] = still ? target : MathUtils.damp(raised[i]!, target, 12, delta);
     }
@@ -373,20 +387,34 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
     if (onBoard) moveCard(mix);
     reportColumn();
 
+    if (from.step) step.copy(from.step).lerp(to.step ?? from.step, mix);
+    let front = Infinity;
     for (let i = 0; i < COUNT; i++) {
       const a = from.poses[i]!;
       const b = to.poses[i]!;
+      const sheet = pageOf(i);
+      const dealt = from.step !== undefined && sheet >= 0;
+      const isFeature = sheet >= 0 && i >= SHEETS && (i - SHEETS) % SLOTS === 0;
       // The lead goes first and the rest follow, each at its own moment.
       const delay = i === LEAD ? 0 : ((i * 37) % COUNT) / COUNT;
       const part = MathUtils.clamp(mix * (1 + MAX_STAGGER) - delay * MAX_STAGGER, 0, 1);
       const t = moving || index === LOOSE ? ease(part) : mix;
       if (onBoard && i === LEAD) position.copy(cardFrom);
-      else position.lerpVectors(a.position, b.position, t);
+      else if (dealt && !to.step) {
+        // Leaves for the next section from wherever its page has been dealt to.
+        start.position.copy(a.position);
+        start.rotation.copy(a.rotation);
+        start.size.copy(a.size);
+        deck.carry(sheet, step, start.position, start.rotation, start.size);
+        position.lerpVectors(start.position, b.position, t);
+      } else position.lerpVectors(a.position, b.position, t);
       if (moving) position.z += Math.sin(t * Math.PI) * (0.4 + delay * 1.6);
       const loose = index === LOOSE ? 1 - t : index + 1 === LOOSE ? t : 0;
       if (!still && loose > 0 && i >= LEAD) position.y += Math.sin(time * 0.7 + i * 1.7) * 0.13 * loose;
-      rotation.slerpQuaternions(a.rotation, b.rotation, t);
-      size.lerpVectors(a.size, b.size, t);
+      const leaving = dealt && !to.step;
+      rotation.slerpQuaternions(leaving ? start.rotation : a.rotation, b.rotation, t);
+      size.lerpVectors(leaving ? start.size : a.size, b.size, t);
+      if (dealt && to.step) deck.carry(sheet, step, position, rotation, size);
       // The blue bar follows the reader's numbers, as far as the chart has formed.
       if (index === CHART && shownCost !== 1 && (i - LEAD) % SLOTS === 0 && i >= LEAD && i < LEAD + BLOCKS) {
         const scale = MathUtils.lerp(1, shownCost, t);
@@ -395,7 +423,12 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
       }
       const lift = raised[i]!;
       if (lift > 0) position.add(forward.set(0, 0, RAISE * lift).applyQuaternion(rotation));
-      if (i === LEAD) glow.position.copy(position).add(forward.set(0, 0, size.z / 2 - 0.02).applyQuaternion(rotation));
+      // The light goes with the lead block, or with the feature of whichever page is in front.
+      const place = dealt && isFeature ? deck.placeOf(sheet) * (to.step ? 1 : 1 - t) : i === LEAD ? 0 : Infinity;
+      if (dealt ? isFeature && place < front : i === LEAD) {
+        front = place;
+        glow.position.copy(position).add(forward.set(0, 0, size.z / 2 - 0.02).applyQuaternion(rotation));
+      }
       matrix.compose(position, rotation, one);
       mesh.setMatrixAt(i, matrix);
       sizes.setXYZ(i, size.x, size.y, size.z);
@@ -403,9 +436,10 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
       facesMix.setX(i, a.face === b.face ? 0 : t);
       // What is too thin to be a card is print on the page itself.
       color.lerpColors(page, card, i < SHEETS ? 0 : MathUtils.smoothstep(size.z, 0.01, 0.04));
-      color.lerp(accent, MathUtils.lerp(a.accent, b.accent, t));
-      mesh.setColorAt(i, color.lerp(paper, lift * 0.14));
+      color.lerp(accent, MathUtils.lerp(dealt && isFeature ? deck.accentOf(sheet) : a.accent, b.accent, t));
+      mesh.setColorAt(i, color);
     }
+    glow.intensity = glowing * (1 - Math.min(front, 1) * 0.8);
     facesMix.needsUpdate = true;
     mesh.instanceMatrix.needsUpdate = true;
     sizes.needsUpdate = true;
@@ -421,7 +455,7 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
     const height = MathUtils.lerp(from.height, to.height, turn);
     const width = MathUtils.lerp(from.width, to.width, turn);
     camera.position.z = Math.max(height, width / aspect) / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2)) + 2;
-    camera.position.z *= 1 + away * 1.5;
+    camera.position.z *= (1 + away * 1.5) * (1 + deck.room * (low ? 0.42 : 0.16));
     renderer.render(scene, camera);
   }
 
@@ -442,6 +476,8 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
     turntable.update(delta, shown - before);
     if (Math.abs(cost - shownCost) > 0.001) busyAt = time;
     shownCost = MathUtils.damp(shownCost, cost, 8, delta);
+    if (deck.moving) busyAt = time;
+    deck.update(delta);
     pointAtBlocks(delta);
     pointer.easedX = MathUtils.damp(pointer.easedX, pointer.x, 3, delta);
     pointer.easedY = MathUtils.damp(pointer.easedY, pointer.y, 3, delta);
@@ -460,6 +496,7 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
     const { clientWidth, clientHeight } = canvas;
     if (!clientWidth || !clientHeight) return;
     aspect = clientWidth / clientHeight;
+    low = clientHeight < window.innerHeight * 0.7;
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
     renderer.setSize(clientWidth, clientHeight, false);
@@ -498,7 +535,7 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
     page.set(dark ? "#1b1e24" : "#eceff4");
     accent.set(dark ? "#2f74f5" : "#2563eb");
     glow.color.copy(accent);
-    glow.intensity = dark ? 9 : 2.5;
+    glowing = dark ? 9 : 2.5;
     sheen.value = dark ? 0.045 : 0.05;
     rim.value = dark ? 0.5 : 0.35;
     inkAccent.set(dark ? "#4d8dff" : "#2563eb");

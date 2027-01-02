@@ -2,7 +2,7 @@ import { CanvasTexture, LinearMipmapLinearFilter, NoColorSpace, Vector4 } from "
 import { STATUS_LABELS } from "@/lib/domain/constants";
 import { LOGO_PATH } from "@/components/layout/brand";
 import { BOARD_STATUSES } from "./board";
-import { ASKS, CHAIN, OWN_ID, TASKS } from "./sample";
+import { ASKS, CHAIN, DECK, OWN_ID, TASKS } from "./sample";
 
 /**
  * What is printed on the blocks. Everything is drawn once into one texture.
@@ -17,6 +17,9 @@ const NONE = "#000";
 
 const PX = 236;
 const SIZE = 2048;
+/** The texture is this many times as wide as it is high. */
+export const ASPECT = 2;
+const WIDTH = SIZE * ASPECT;
 const GAP = 8;
 
 export const ASK_COUNT = ASKS.length;
@@ -28,7 +31,7 @@ const CHAIN_SIZES = [
   [1.6, 1.4, 0.27],
   [1.9, 1.1, 0.23],
   [1.3, 1.3, 0.23],
-  [1.9, 0.9, 0.2],
+  [1.9, 0.9, 0.17],
 ] as const;
 
 class Pen {
@@ -166,6 +169,153 @@ const tile = (name: string, note: string, draw: (p: Pen) => void): Face => ({
   },
 });
 
+type Sheet = (typeof DECK)[number];
+
+/** Overlapping portraits, the one who does the work in front. */
+const assigned = (people: readonly string[], developer: string) =>
+  tile("Assigned to", developer, (p) => {
+    for (let i = people.length - 1; i >= 0; i--) {
+      const x = -0.27 + i * 0.3;
+      p.disc(NONE, x, -0.2, 0.215);
+      p.disc(i ? TEXT : ACCENT, x, -0.2, 0.185, i ? 0.16 : 1);
+      p.text(people[i]!, x, -0.195, 0.125, i ? TEXT : PAPER, { weight: 600, align: "center" });
+    }
+  });
+
+const workLogs = (hours: string, share: number, logs: readonly number[]) =>
+  tile("Work logs", "Time spent", (p) => {
+    p.stroke(TEXT, 0.045, () => p.c.arc(-0.24, -0.2, 0.2, 0, Math.PI * 2), 0.16);
+    p.stroke(ACCENT, 0.045, () => p.c.arc(-0.24, -0.2, 0.2, -Math.PI / 2, Math.PI * (2 * share - 0.5)));
+    p.text(hours, -0.24, -0.195, hours.length > 3 ? 0.1 : 0.125, TEXT, { weight: 600, align: "center" });
+    const most = Math.max(...logs);
+    logs.forEach((log, i) => {
+      const h = 0.34 * (log / most);
+      const last = i === logs.length - 1;
+      p.box(last ? ACCENT : TEXT, 0.09 + i * 0.1, -h, 0.055, h, 0.02, last ? 1 : 0.28);
+    });
+  });
+
+const activity = (lengths: readonly number[], latest: string) =>
+  tile("Activity", latest, (p) => {
+    p.stroke(TEXT, 0.012, () => {
+      p.c.moveTo(-0.41, -0.4);
+      p.c.lineTo(-0.41, 0.04);
+    }, 0.35);
+    lengths.forEach((length, i) => {
+      const y = -0.4 + i * 0.22;
+      if (i === 0) p.disc(ACCENT, -0.41, y, 0.075, 0.3);
+      p.disc(NONE, -0.41, y, 0.055);
+      p.disc(i === 0 ? ACCENT : TEXT, -0.41, y, 0.042, i === 0 ? 1 : 0.6);
+      p.box(TEXT, -0.27, y - 0.045, length, 0.036, 0.018, 0.75);
+      p.box(TEXT, -0.27, y + 0.02, 0.75 - length, 0.026, 0.013, 0.25);
+    });
+  });
+
+/** The chain in small, the newest at the end. */
+const chain = (changes: number): Face => ({
+  w: 4,
+  h: 0.5,
+  draw: (p) => {
+    p.text(changes > 1 ? "Repeated changes" : "Changed once", -1.82, 0, 0.135, TEXT, { weight: 600 });
+    const at = (i: number) => 1.75 - (changes - 1 - i) * 0.3125;
+    p.stroke(TEXT, 0.014, () => {
+      p.c.moveTo(at(0), 0);
+      p.c.lineTo(1.75, 0);
+    }, 0.5);
+    for (let i = 0; i < changes; i++) {
+      const last = i === changes - 1;
+      if (last) p.disc(ACCENT, at(i), 0, 0.12, 0.28);
+      p.disc(NONE, at(i), 0, 0.07);
+      p.disc(last ? ACCENT : TEXT, at(i), 0, last ? 0.07 : 0.042, last ? 1 : 0.75);
+    }
+  },
+});
+
+/** A faint picture in the corner of a feature that says what it is about. */
+function art(p: Pen, kind: Sheet["art"], ink: string) {
+  const { c, w, h } = p;
+  c.save();
+  c.beginPath();
+  c.rect(-w / 2, -h / 2, w, h);
+  c.clip();
+  if (kind === "picture") {
+    p.disc(ink, w * 0.3, -h * 0.24, h * 0.11, 0.2);
+    [0.1, 0.13].forEach((alpha, k) =>
+      p.fill(ink, alpha, () => {
+        c.moveTo(w * (0.02 + k * 0.2), h / 2);
+        c.lineTo(w * (0.28 + k * 0.1), h * (-0.04 + k * 0.12));
+        c.lineTo(w * (0.62 + k * 0.1), h / 2);
+      }),
+    );
+  } else if (kind === "prices") {
+    [0.3, 0.52, 0.4, 0.78].forEach((part, i) => p.box(ink, w * (-0.04 + i * 0.135), h * (0.5 - part), w * 0.1, h, 0.03, 0.1 + i * 0.025));
+  } else if (kind === "filter") {
+    [0.5, 0.36, 0.22].forEach((part, i) => p.box(ink, w * (0.22 - part / 2), h * (-0.3 + i * 0.2), w * part, h * 0.1, h * 0.05, 0.13 + i * 0.03));
+  } else if (kind === "export") {
+    p.stroke(ink, 0.08, () => {
+      c.moveTo(w * 0.25, -h * 0.3);
+      c.lineTo(w * 0.25, h * 0.06);
+      c.moveTo(w * 0.13, -h * 0.06);
+      c.lineTo(w * 0.25, h * 0.06);
+      c.lineTo(w * 0.37, -h * 0.06);
+      c.moveTo(w * 0.08, h * 0.1);
+      c.lineTo(w * 0.08, h * 0.22);
+      c.lineTo(w * 0.42, h * 0.22);
+      c.lineTo(w * 0.42, h * 0.1);
+    }, 0.2);
+  } else {
+    // A pin: a drop with a hole in it.
+    p.fill(ink, 0.2, () => {
+      c.arc(w * 0.3, -h * 0.1, h * 0.22, Math.PI * 0.85, Math.PI * 0.15);
+      c.lineTo(w * 0.3, h * 0.34);
+      c.closePath();
+      c.moveTo(w * 0.3 + h * 0.08, -h * 0.1);
+      c.arc(w * 0.3, -h * 0.1, h * 0.08, 0, Math.PI * 2, true);
+    });
+  }
+  c.restore();
+}
+
+const feature = (version: number, ink: string, kind: Sheet["art"], top: string, [first, second]: readonly [string, string], source: string, hours: string): Face => {
+  const [w, h, size] = CHAIN_SIZES[version]!;
+  const left = -w / 2 + 0.14;
+  return {
+    w,
+    h,
+    draw: (p) => {
+      art(p, kind, ink);
+      p.text(top, left, -h / 2 + 0.19, 0.12, ink, { alpha: 0.85 });
+      p.text(first, left, -size * 0.45, size, ink, { weight: 700 });
+      p.text(second, left, size * 0.6, size, ink, { weight: 700 });
+      p.text(source, left, h / 2 - 0.17, 0.12, ink, { alpha: 0.85 });
+      p.text(hours, w / 2 - 0.14, h / 2 - 0.17, 0.12, ink, { weight: 600, align: "right" });
+    },
+  };
+};
+
+const pill = (name: string): Face => ({
+  w: 0.8,
+  h: 0.28,
+  draw: (p) => p.text(name, 0, 0.003, 0.115, ACCENT, { weight: 600, align: "center" }),
+});
+
+/** One page of the opening scene, by the same numbers as the blocks of every page. */
+const sheet = (s: Sheet, version: number): [string, Face][] =>
+  (
+    [
+      [0, feature(version, PAPER, s.art, s.top, s.lines, s.source, s.hours)],
+      [3, line(1.9, 0.34, s.title, 0.19, { weight: 700 })],
+      [4, line(1.4, 0.34, s.project, 0.14, { weight: 600 })],
+      [5, line(1.6, 0.14, `Affected page: ${s.page}`, 0.088)],
+      [6, pill(s.tag)],
+      [7, assigned(s.people, s.developer)],
+      [8, workLogs(s.hours, s.share, s.logs)],
+      [9, activity(s.activity, s.latest)],
+      [10, line(3, 0.16, s.note, 0.095)],
+      [11, chain(s.changes)],
+    ] as const
+  ).map(([slot, face]) => [`deck:${version}:${slot}`, face]);
+
 /** Sizes match the blocks in formations.ts. */
 const FACES: Record<string, Face> = {
   // The page of one change request.
@@ -185,94 +335,17 @@ const FACES: Record<string, Face> = {
   "page:3": line(1.9, 0.34, "Homepage banner", 0.19, { weight: 700 }),
   "page:4": line(1.4, 0.34, "Corporate website", 0.14, { weight: 600 }),
   "page:5": line(1.6, 0.14, "Affected page: Home", 0.088),
-  "page:6": {
-    w: 0.8,
-    h: 0.28,
-    draw: (p) => p.text("Follow-up", 0, 0.003, 0.12, ACCENT, { weight: 600, align: "center" }),
-  },
-  "page:7": tile("Assigned to", "Lena Fischer", (p) => {
-    // Overlapping portraits, the one who does the work in front.
-    (["PS", "TM", "LF"] as const).forEach((initials, i) => {
-      const x = 0.33 - i * 0.3;
-      const own = i === 2;
-      p.disc(NONE, x, -0.2, 0.215);
-      p.disc(own ? ACCENT : TEXT, x, -0.2, 0.185, own ? 1 : 0.16);
-      p.text(initials, x, -0.195, 0.125, own ? PAPER : TEXT, { weight: 600, align: "center" });
-    });
-  }),
-  "page:8": tile("Work logs", "Time spent", (p) => {
-    p.stroke(TEXT, 0.045, () => p.c.arc(-0.24, -0.2, 0.2, 0, Math.PI * 2), 0.16);
-    p.stroke(ACCENT, 0.045, () => p.c.arc(-0.24, -0.2, 0.2, -Math.PI / 2, Math.PI * 0.85));
-    p.text("3 h", -0.24, -0.195, 0.125, TEXT, { weight: 600, align: "center" });
-    [0.16, 0.25, 0.12, 0.32].forEach((h, i) => p.box(i === 3 ? ACCENT : TEXT, 0.09 + i * 0.1, -h, 0.055, h, 0.02, i === 3 ? 1 : 0.28));
-  }),
-  "page:9": tile("Activity", "Newest first", (p) => {
-    p.stroke(TEXT, 0.012, () => {
-      p.c.moveTo(-0.41, -0.4);
-      p.c.lineTo(-0.41, 0.04);
-    }, 0.35);
-    [-0.4, -0.18, 0.04].forEach((y, i) => {
-      if (i === 0) p.disc(ACCENT, -0.41, y, 0.075, 0.3);
-      p.disc(NONE, -0.41, y, 0.055);
-      p.disc(i === 0 ? ACCENT : TEXT, -0.41, y, 0.042, i === 0 ? 1 : 0.6);
-      p.box(TEXT, -0.27, y - 0.045, 0.52 - i * 0.09, 0.036, 0.018, 0.75);
-      p.box(TEXT, -0.27, y + 0.02, 0.34 + i * 0.07, 0.026, 0.013, 0.25);
-    });
-  }),
+  "page:6": pill("Follow-up"),
+  "page:7": assigned(DECK[0].people, DECK[0].developer),
+  // Every version took its own time.
+  ...Object.fromEntries(CHAIN.map(({ hours }, i) => [`page:8:${i}`, workLogs(hours, Math.min(parseFloat(hours) / 8, 1), [[1, 2], [1, 1.5, 0.5], [0.5, 1.5], [1.5], [5, 2]][i]!)])),
+  "page:9": activity(DECK[0].activity, "Newest first"),
   "page:10": line(3, 0.16, "Every edit is recorded, with who made it and when.", 0.095),
-  "page:11": {
-    w: 4,
-    h: 0.5,
-    draw: (p) => {
-      p.text("Repeated changes", -1.82, 0, 0.135, TEXT, { weight: 600 });
-      // The chain in small, the newest at the end.
-      p.stroke(TEXT, 0.014, () => {
-        p.c.moveTo(0.5, 0);
-        p.c.lineTo(1.75, 0);
-      }, 0.5);
-      [0, 1, 2, 3, 4].forEach((i) => {
-        const x = 0.5 + i * 0.3125;
-        if (i === 4) p.disc(ACCENT, x, 0, 0.12, 0.28);
-        p.disc(NONE, x, 0, 0.07);
-        p.disc(i === 4 ? ACCENT : TEXT, x, 0, i === 4 ? 0.07 : 0.042, i === 4 ? 1 : 0.75);
-      });
-    },
-  },
+  "page:11": chain(CHAIN.length),
+  ...Object.fromEntries(DECK.flatMap(sheet)),
   // The feature, as each request in the chain changed it. Newest first.
   ...Object.fromEntries(
-    CHAIN.map(({ nth, lines: [first, second], source, hours }, i): [string, Face] => {
-      const [w, h, size] = CHAIN_SIZES[i]!;
-      const ink = i < 2 ? PAPER : TEXT;
-      const left = -w / 2 + 0.14;
-      return [
-        `feature:${i}`,
-        {
-          w,
-          h,
-          draw: (p) => {
-            // A picture in the corner, since this is the part of the page that shows one.
-            p.c.save();
-            p.c.beginPath();
-            p.c.rect(-w / 2, -h / 2, w, h);
-            p.c.clip();
-            p.disc(ink, w * 0.3, -h * 0.24, h * 0.11, 0.2);
-            [0.1, 0.13].forEach((alpha, k) =>
-              p.fill(ink, alpha, () => {
-                p.c.moveTo(w * (0.02 + k * 0.2), h / 2);
-                p.c.lineTo(w * (0.28 + k * 0.1), h * (-0.04 + k * 0.12));
-                p.c.lineTo(w * (0.62 + k * 0.1), h / 2);
-              }),
-            );
-            p.c.restore();
-            p.text(`${nth} change`, left, -h / 2 + 0.19, 0.12, ink, { alpha: 0.85 });
-            p.text(first, left, -size * 0.45, size, ink, { weight: 700 });
-            p.text(second, left, size * 0.6, size, ink, { weight: 700 });
-            p.text(source, left, h / 2 - 0.17, 0.12, ink, { alpha: 0.85 });
-            p.text(hours, w / 2 - 0.14, h / 2 - 0.17, 0.12, ink, { weight: 600, align: "right" });
-          },
-        },
-      ];
-    }),
+    CHAIN.map(({ nth, lines, source, hours }, i) => [`feature:${i}`, feature(i, i < 2 ? PAPER : TEXT, "picture", `${nth} change`, lines, source, hours)]),
   ),
   /** For the back of a page. */
   logo: {
@@ -370,10 +443,11 @@ const ownFaces = (request: string): Record<string, Face> => ({
 /** Packs the faces into rows, tallest first. `rect` gives a face's place as offset and size. */
 export function createFaces(fontFamily: string, anisotropy: number) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = SIZE;
+  canvas.width = WIDTH;
+  canvas.height = SIZE;
   const c = canvas.getContext("2d")!;
   c.fillStyle = "#000";
-  c.fillRect(0, 0, SIZE, SIZE);
+  c.fillRect(0, 0, WIDTH, SIZE);
 
   const print = (face: Face, x: number, y: number, w: number, h: number) => {
     c.save();
@@ -395,14 +469,14 @@ export function createFaces(fontFamily: string, anisotropy: number) {
   for (const [name, face] of Object.entries(FACES).sort(([, a], [, b]) => b.h - a.h)) {
     const w = Math.round(face.w * PX);
     const h = Math.round(face.h * PX);
-    if (x + w + GAP > SIZE) {
+    if (x + w + GAP > WIDTH) {
       x = GAP * 2;
       y += row + GAP;
       row = 0;
     }
     if (y + h > SIZE) throw new Error("The homepage block texture is full");
     print(face, x, y, w, h);
-    rects.set(name, new Vector4(x / SIZE, 1 - (y + h) / SIZE, w / SIZE, h / SIZE));
+    rects.set(name, new Vector4(x / WIDTH, 1 - (y + h) / SIZE, w / WIDTH, h / SIZE));
     x += w + GAP;
     row = Math.max(row, h);
   }
@@ -419,7 +493,7 @@ export function createFaces(fontFamily: string, anisotropy: number) {
   const setRequest = (request: string) => {
     for (const [name, face] of Object.entries(ownFaces(request))) {
       const { x, y, z, w } = rects.get(name)!;
-      print(face, x * SIZE, (1 - y - w) * SIZE, z * SIZE, w * SIZE);
+      print(face, x * WIDTH, (1 - y - w) * SIZE, z * WIDTH, w * SIZE);
     }
     texture.needsUpdate = true;
   };

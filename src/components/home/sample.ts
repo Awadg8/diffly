@@ -34,6 +34,45 @@ export const CHAIN = [
   { id: "CR-0012", nth: "1st", lines: ["Banner", "redesign"], source: "Figma", hours: "7 h", done: "Built the new banner" },
 ] as const;
 
+/** The requests on the pages of the opening scene, front to back. All but the first are in scripts/seed-local.ts too. */
+export const DECK = [
+  {
+    title: "Homepage banner", project: "Corporate website", page: "Home", tag: "Follow-up",
+    top: "5th change", lines: ["Change", "image"], source: "Email", art: "picture",
+    people: ["LF", "PS", "MB"], developer: "Lena Fischer",
+    hours: "3 h", share: 0.67, logs: [0.5, 1, 0.5, 1], activity: [0.52, 0.43, 0.34], latest: "Image replaced",
+    note: "Every edit is recorded, with who made it and when.", changes: 5,
+  },
+  {
+    title: "Partner prices", project: "Partner portal", page: "Price list", tag: "Completed",
+    top: "High priority", lines: ["Prices", "by region"], source: "Meeting", art: "prices",
+    people: ["TO", "JW", "MB"], developer: "Tomas Ortiz",
+    hours: "19 h", share: 0.95, logs: [7, 8, 4], activity: [0.4, 0.52, 0.3], latest: "Tested and done",
+    note: "Asked for by Jonas Weber, Sales, in a meeting.", changes: 2,
+  },
+  {
+    title: "Newsroom filter", project: "Corporate website", page: "Newsroom", tag: "Completed",
+    top: "Medium priority", lines: ["Filter", "by year"], source: "Meeting", art: "filter",
+    people: ["TO", "PS"], developer: "Tomas Ortiz",
+    hours: "4 h", share: 0.8, logs: [1, 2, 1], activity: [0.3, 0.46, 0.5], latest: "Filter added",
+    note: "Estimated at 5 hours, done in 4.", changes: 1,
+  },
+  {
+    title: "Order export", project: "Partner portal", page: "Orders", tag: "In progress",
+    top: "Urgent", lines: ["Fix the", "export"], source: "Phone call", art: "export",
+    people: ["TO", "JW", "MB"], developer: "Tomas Ortiz",
+    hours: "4 h", share: 0.45, logs: [1.5, 2.5], activity: [0.48, 0.3, 0.42], latest: "Cause found",
+    note: "Large orders could not be exported.", changes: 1,
+  },
+  {
+    title: "Office address", project: "Corporate website", page: "Contact", tag: "Completed",
+    top: "Medium priority", lines: ["Update", "address"], source: "Email", art: "place",
+    people: ["TO", "OH"], developer: "Tomas Ortiz",
+    hours: "0.5 h", share: 0.3, logs: [0.5], activity: [0.44, 0.34, 0.5], latest: "Address and map",
+    note: "Asked for by Omar Haddad, Legal.", changes: 1,
+  },
+] as const;
+
 /** The number that a request typed in by the reader gets. */
 export const OWN_ID = "CR-0088";
 
@@ -94,5 +133,6 @@ export function describe(face: string | undefined, own: string | null): Detail |
     const task = TASKS[index]!;
     return { label: "Change request", title: task.title, rows: [["Asked by", task.by], ["Worked on by", task.developer], ["Time spent", task.hours]] };
   }
-  return PARTS[face] ?? null;
+  // Some parts are printed differently on each version, which is the third part of the name.
+  return PARTS[`${kind}:${number}`] ?? null;
 }
