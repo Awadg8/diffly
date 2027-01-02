@@ -3,6 +3,7 @@ import { Wordmark } from "@/components/layout/brand";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES } from "@/lib/domain/constants";
 import { EntryLink } from "./entry-link";
 import { Particles } from "./particles";
+import { ScrollRail } from "./scroll-rail";
 import { ScrollReveal } from "./scroll-reveal";
 import { SmoothScroll } from "./smooth-scroll";
 import { Story } from "./story";
@@ -21,6 +22,7 @@ export function HomePage() {
     <>
       <SmoothScroll />
       <Particles />
+      <ScrollRail />
       <header className="fixed inset-x-0 top-0 z-20 bg-bg/80 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between px-5 sm:px-10">
           <Link href="/">
@@ -30,11 +32,11 @@ export function HomePage() {
         </div>
       </header>
 
-      <main>
+      <main id="main">
         <Story />
 
         <div className="relative">
-          <section className="mx-auto max-w-[1400px] px-5 py-20 sm:px-10 lg:py-32">
+          <section data-section="Rules" className="mx-auto max-w-[1400px] px-5 py-20 sm:px-10 lg:pr-24 xl:pr-52 lg:py-32">
             <ScrollReveal>
               <h2 className="max-w-3xl text-[clamp(1.875rem,3.2vw,3rem)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance">
                 <Words effect="word-reveal">A record you can rely on</Words>
@@ -50,7 +52,7 @@ export function HomePage() {
             </dl>
           </section>
 
-          <section className="mx-auto grid max-w-[1400px] gap-10 px-5 py-20 sm:px-10 lg:grid-cols-[2fr_3fr] lg:py-32">
+          <section data-section="Roles" className="mx-auto grid max-w-[1400px] gap-10 px-5 py-20 sm:px-10 lg:pr-24 xl:pr-52 lg:grid-cols-[2fr_3fr] lg:py-32">
             <ScrollReveal className="lg:sticky lg:top-28 lg:self-start">
               <h2 className="text-[clamp(1.875rem,3.2vw,3rem)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance">
                 <Words effect="word-reveal">Everyone gets the view they need</Words>
@@ -66,7 +68,7 @@ export function HomePage() {
             </dl>
           </section>
 
-          <section className="mx-auto max-w-[1400px] px-5 py-24 sm:px-10 lg:py-40">
+          <section data-section="Get started" className="mx-auto lg:flex lg:min-h-[85dvh] lg:flex-col lg:justify-center max-w-[1400px] px-5 py-24 sm:px-10 lg:pr-24 xl:pr-52 lg:py-40">
             <ScrollReveal>
             <h2 className="max-w-4xl text-[clamp(2.25rem,5vw,4.5rem)] leading-none font-semibold tracking-[-0.045em] text-balance">
               <Words effect="word-reveal">Pick up where your team left off.</Words>

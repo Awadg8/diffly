@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { BOARD_STATUSES } from "./board";
 import { EntryLink } from "./entry-link";
 import type { SceneHandle } from "./scene";
+import type { SectionName } from "./sections";
 import { Words } from "./words";
 
 const clamp = (n: number) => Math.min(Math.max(n, 0), 1);
@@ -101,7 +102,7 @@ export function Story() {
     <div ref={root} className="relative">
       {/* On large screens the scene lies behind the whole story and leaves with it. On small ones it sits above the text. */}
       <div className="contents lg:absolute lg:inset-0 lg:block">
-        <div className="sticky top-0 z-10 hidden h-[46dvh] pt-14 tall:block motion-reduce:bg-bg lg:z-0 lg:h-dvh lg:pt-0 lg:pl-[42%] motion-reduce:lg:bg-transparent">
+        <div className="sticky top-0 z-10 hidden h-[46dvh] pt-14 tall:block motion-reduce:bg-bg lg:z-0 lg:h-dvh lg:pt-0 lg:pr-14 lg:pl-[42%] xl:pr-44 motion-reduce:lg:bg-transparent">
           <canvas
             ref={canvas}
             aria-hidden
@@ -110,7 +111,7 @@ export function Story() {
         </div>
       </div>
 
-      <Chapter first>
+      <Chapter name="Overview" first>
         <h1 className="text-[clamp(2.75rem,6vw,5.5rem)] leading-[0.98] font-semibold tracking-[-0.045em] text-balance">
           <Words effect="word-rise">Every change, under control.</Words>
         </h1>
@@ -124,7 +125,7 @@ export function Story() {
         </div>
       </Chapter>
 
-      <Chapter>
+      <Chapter name="Inbox">
         <Title>Requests come from everywhere. They land in one inbox.</Title>
         <Lead>
           Record a request from any source, or import it from Gmail. Each one waits as a draft until an admin or project manager has checked it.
@@ -136,7 +137,7 @@ export function Story() {
         </ul>
       </Chapter>
 
-      <Chapter>
+      <Chapter name="Status">
         <Title>Always know where a change stands.</Title>
         <Lead>Every request has a status, a priority, the people working on it and the hours they logged.</Lead>
         <ol className="block-reveal mt-8 flex flex-wrap gap-x-5 gap-y-2 text-base">
@@ -148,14 +149,14 @@ export function Story() {
         </ol>
       </Chapter>
 
-      <Chapter>
+      <Chapter name="Change chain">
         <Title>When the same thing changes again, you see the whole chain.</Title>
         <Lead>
           A new change to finished work becomes a follow-up, linked to the requests before it. Open any one of them to see how the feature got here.
         </Lead>
       </Chapter>
 
-      <Chapter>
+      <Chapter name="Reports">
         <Title>See what repeated changes cost.</Title>
         <Lead>
           Reports add up the hours spent on repeats, and show which pages, projects and departments change most, month by month.
@@ -165,9 +166,11 @@ export function Story() {
   );
 }
 
-function Chapter({ first, children }: { first?: boolean; children: ReactNode }) {
+function Chapter({ name, first, children }: { name: SectionName; first?: boolean; children: ReactNode }) {
   return (
     <section
+      data-section={name}
+      data-held
       className={cn(
         "relative mx-auto max-w-[1400px] px-5 sm:px-10",
         first ? "tall:motion-safe:h-[100dvh] tall:motion-safe:lg:h-[160dvh]" : "tall:motion-safe:h-[150dvh] tall:motion-safe:lg:h-[230dvh]",

@@ -129,6 +129,13 @@
   }
 }
 
+/* The homepage draws its own scrollbar on large screens. */
+@media (min-width: 64rem) {
+  .has-scroll-rail {
+    scrollbar-width: none;
+  }
+}
+
 /* Homepage text. Scripts set --reveal and --read from 0 to 1 on a parent; without them all text shows. */
 @media (prefers-reduced-motion: no-preference) {
   .word-rise {
