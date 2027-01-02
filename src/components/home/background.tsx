@@ -38,6 +38,7 @@ const clamp = (n: number) => Math.min(Math.max(n, 0), 1);
  */
 export function Background() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const dots = useRef<HTMLDivElement>(null);
   const { resolvedTheme } = useTheme();
 
   useEffect(() => {
@@ -56,7 +57,6 @@ export function Background() {
     let columns = 0;
     let rows = 0;
     let shift = 0;
-    let dots: CanvasPattern | null = null;
     let width = 0;
     let height = 0;
     let frame = 0;
@@ -119,17 +119,8 @@ export function Background() {
     };
 
     const drawGrid = () => {
-      // All the dots in one go. Those that have opened are wiped out again below.
-      context.save();
-      context.translate(0, shift - GRID / 2);
-      context.globalAlpha = 0.13;
-      context.fillStyle = dots!;
-      context.fillRect(0, -GRID, width, height + GRID * 2);
-      context.restore();
-      for (let row = 0, i = 0; row < rows; row++)
-        for (let column = 0; column < columns; column++, i++)
-          if (open[i]! >= 0.04) context.clearRect(column * GRID + GRID / 2 - 2, (row - 1) * GRID + shift - 2, 4, 4);
-
+      // Closed dots are in the layer below, which only has to be moved.
+      dots.current!.style.transform = `translateY(${shift}px)`;
       context.lineCap = "butt";
       for (let row = 0, i = 0; row < rows; row++) {
         for (let column = 0; column < columns; column++, i++) {
@@ -224,15 +215,6 @@ export function Background() {
       canvas.width = width * ratio;
       canvas.height = height * ratio;
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      // One cell of the grid, drawn at the screen's own resolution.
-      const cell = document.createElement("canvas");
-      cell.width = cell.height = Math.round(GRID * ratio);
-      const pen = cell.getContext("2d")!;
-      pen.scale(ratio, ratio);
-      pen.fillStyle = ink;
-      pen.fillRect(GRID / 2 - 0.75, GRID / 2 - 0.75, 1.5, 1.5);
-      dots = context.createPattern(cell, "repeat");
-      dots!.setTransform(new DOMMatrix().scale(GRID / cell.width));
       columns = Math.ceil(width / GRID);
       // One spare row above and below, for the shift.
       rows = Math.ceil(height / GRID) + 2;
@@ -286,5 +268,20 @@ export function Background() {
     };
   }, [resolvedTheme]);
 
-  return <canvas ref={ref} aria-hidden className="pointer-events-none fixed inset-0 -z-10 size-full" />;
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      {/* Starts one and a half cells up, so a shift of up to one cell never shows its edge. */}
+      <div
+        ref={dots}
+        className="absolute inset-x-0 opacity-[0.13] will-change-transform"
+        style={{
+          top: GRID * -1.5,
+          bottom: GRID * -1.5,
+          backgroundImage: "radial-gradient(circle, var(--fg) 0.8px, transparent 1.2px)",
+          backgroundSize: `${GRID}px ${GRID}px`,
+        }}
+      />
+      <canvas ref={ref} className="absolute inset-0 size-full" />
+    </div>
+  );
 }

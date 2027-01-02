@@ -55,8 +55,8 @@ function wheels(value: number): number[] {
   return [hundreds, tens, ones];
 }
 
-/** Measured when needed, because section heights follow the window. */
-function measure(): Stop[] {
+/** Where each section is. Measured when needed, because section heights follow the window. */
+export function measure(): Stop[] {
   const vh = window.innerHeight;
   const range = scrollRange();
   return SECTIONS.map((name, i) => {

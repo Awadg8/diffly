@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { LogoMark } from "@/components/layout/brand";
-import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES } from "@/lib/domain/constants";
 import { Background } from "./background";
+import { Compare } from "./compare";
 import { EntryLink } from "./entry-link";
+import { ProductScreens, RoleScreens } from "./screens";
 import { ScrollRail } from "./scroll-rail";
+import { ShortcutHint, Shortcuts } from "./shortcuts";
 import { SmoothScroll } from "./smooth-scroll";
 import { Story } from "./story";
 import { Telegram } from "./telegram";
+import { ThemeButton } from "./theme-button";
 
 const RULES = [
   ["History is permanent", "Every edit is recorded with who made it and when. Nobody can change or delete it, admins included."],
@@ -15,11 +18,15 @@ const RULES = [
   ["People see their own work", "Developers see their projects and requesters see what they asked for. Access is checked on every read and write."],
 ] as const;
 
+const SECTION = "mx-auto max-w-[1400px] px-5 py-20 sm:px-10 lg:py-32 lg:pr-24 xl:pr-52";
+const HEADING = "max-w-3xl text-[clamp(1.875rem,3.2vw,3rem)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance";
+
 /** The public front page. Everything behind it needs an account. */
 export function HomePage() {
   return (
     <>
       <SmoothScroll />
+      <Shortcuts />
       <Background />
       <ScrollRail />
       <header className="fixed inset-x-0 top-0 z-20 bg-bg/90">
@@ -29,16 +36,34 @@ export function HomePage() {
             <LogoMark className="rise-in [animation-delay:0s]" />
             <span><Telegram className="font-semibold tracking-tight [&>span>span:last-child]:text-accent">diffly.</Telegram></span>
           </Link>
-          <EntryLink />
+          <div className="flex items-center gap-2">
+            <ThemeButton />
+            <EntryLink />
+          </div>
         </div>
       </header>
 
       <main id="main">
         <Story />
 
-        <div className="relative">
-          <section data-section="Rules" className="mx-auto max-w-[1400px] px-5 py-20 sm:px-10 lg:pr-24 xl:pr-52 lg:py-32">
-            <h2 className="max-w-3xl text-[clamp(1.875rem,3.2vw,3rem)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance">
+        {/* Screens that lean back are a little wider than the page for a moment. */}
+        <div className="relative overflow-x-clip">
+          <section data-section="Compare" className={SECTION}>
+            <h2 className={HEADING}>
+              <Telegram>Five small requests. One very different page.</Telegram>
+            </h2>
+            <Compare />
+          </section>
+
+          <section data-section="Product" className={SECTION}>
+            <h2 className={HEADING}>
+              <Telegram>This is what you work with</Telegram>
+            </h2>
+            <ProductScreens />
+          </section>
+
+          <section data-section="Rules" className={SECTION}>
+            <h2 className={HEADING}>
               <Telegram>A record you can rely on</Telegram>
             </h2>
             <dl className="mt-12 grid gap-x-16 gap-y-10 sm:grid-cols-2">
@@ -51,20 +76,11 @@ export function HomePage() {
             </dl>
           </section>
 
-          <section data-section="Roles" className="mx-auto grid max-w-[1400px] gap-10 px-5 py-20 sm:px-10 lg:pr-24 xl:pr-52 lg:grid-cols-[2fr_3fr] lg:py-32">
-            <div className="lg:sticky lg:top-28 lg:self-start">
-              <h2 className="text-[clamp(1.875rem,3.2vw,3rem)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance">
-                <Telegram>Everyone gets the view they need</Telegram>
-              </h2>
-            </div>
-            <dl className="divide-y border-y">
-              {ROLES.map((role) => (
-                <div key={role} className="grid gap-1 py-5 sm:grid-cols-[12rem_1fr] sm:gap-6">
-                  <dt className="text-[1.0625rem] font-medium tracking-tight"><Telegram>{ROLE_LABELS[role]}</Telegram></dt>
-                  <dd className="text-[0.9375rem] leading-relaxed text-muted"><Telegram delay={0.15} by="word">{ROLE_DESCRIPTIONS[role]}</Telegram></dd>
-                </div>
-              ))}
-            </dl>
+          <section data-section="Roles" className={SECTION}>
+            <h2 className={HEADING}>
+              <Telegram>Everyone gets the view they need</Telegram>
+            </h2>
+            <RoleScreens />
           </section>
 
           <section data-section="Get started" className="mx-auto lg:flex lg:min-h-[85dvh] lg:flex-col lg:justify-center max-w-[1400px] px-5 py-24 sm:px-10 lg:pr-24 xl:pr-52 lg:py-40">
@@ -75,6 +91,7 @@ export function HomePage() {
             <div className="mt-8">
               <EntryLink large />
             </div>
+            <ShortcutHint />
           </section>
         </div>
       </main>

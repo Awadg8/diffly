@@ -21,7 +21,9 @@ export function SmoothScroll() {
 }
 
 /** Scrolls through Lenis when it runs, since it would otherwise fight the change. */
-export function scrollToPosition(top: number, { instant = false } = {}) {
-  if (lenis) lenis.scrollTo(top, instant ? { immediate: true } : { duration: 1.4 });
+export function scrollToPosition(top: number, { instant = false, duration = 1.4 } = {}) {
+  // Long moves keep an even pace, so what they pass can be watched. The reader can take over at any time.
+  const easing = duration > 3 ? (t: number) => (1 - Math.cos(Math.PI * t)) / 2 : undefined;
+  if (lenis) lenis.scrollTo(top, instant ? { immediate: true } : { duration, easing });
   else window.scrollTo({ top, behavior: "instant" });
 }

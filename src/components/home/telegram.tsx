@@ -147,7 +147,9 @@ export function Telegram({ children, delay = 0, className, by = "letter" }: Tele
       root.dataset.shown = "";
       clear();
     };
-    const entering = new IntersectionObserver(([entry]) => entry!.isIntersecting && void start(), { rootMargin: "0px 0px -14% 0px" });
+    // Text waits until it is clear of the bottom edge. A button must never be seen without its label.
+    const rootMargin = root.closest("a, button") ? "0px" : "0px 0px -14% 0px";
+    const entering = new IntersectionObserver(([entry]) => entry!.isIntersecting && void start(), { rootMargin });
     // Ready to play again, but only once nobody can see it go.
     const leaving = new IntersectionObserver(([entry]) => {
       if (entry!.isIntersecting) return;

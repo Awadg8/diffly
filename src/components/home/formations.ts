@@ -49,10 +49,10 @@ const PAGE: Box[] = [
   [-0.5, -1.72, 3, 0.16, 0.08],
   [0, -2.35, 4, 0.5, 0.1],
 ];
-const SLOTS = PAGE.length + 1;
+export const SLOTS = PAGE.length + 1;
 const PAGE_DEPTH = 0.08;
 
-const BLOCKS = VERSIONS * SLOTS;
+export const BLOCKS = VERSIONS * SLOTS;
 const LINKS = VERSIONS - 1;
 export const COUNT = VERSIONS + BLOCKS + LINKS + VERSIONS;
 /** The newest version's feature: the block that stays in colour everywhere. */
@@ -207,6 +207,8 @@ function board(column: number): Pose[] {
   });
 }
 
+/** Where the bars stand. */
+export const FLOOR = -2.5;
 /** Column heights by feature. The feature that keeps changing costs the most. */
 const TOTALS = [4.9, 1.5, 0.9, 2.1, 1.2, 2.7, 1.7, 0.7, 1.4, 2.3, 1, 1.8];
 const ORDER = [7, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11];
@@ -214,9 +216,8 @@ const SHARE = [0.16, 0.26, 0.18, 0.24, 0.16];
 
 /** The same blocks stacked into a chart: one bar per feature, one segment per version. */
 function bars(grown: boolean): Pose[] {
-  const floor = -2.5;
   return build({
-    panel: (v) => pose((v - 2) * 1.44, floor - 0.06, 0, 1.38, 1.7, 0.1, 0, undefined, FLAT),
+    panel: (v) => pose((v - 2) * 1.44, FLOOR - 0.06, 0, 1.38, 1.7, 0.1, 0, undefined, FLAT),
     block: (v, s) => {
       const fromBottom = VERSIONS - 1 - v;
       const total = TOTALS[s]! * (grown ? 1 : 0.12);
@@ -224,7 +225,7 @@ function bars(grown: boolean): Pose[] {
       const h = SHARE[fromBottom]! * total;
       const x = (ORDER[s]! - 5.5) * 0.58;
       const face = s === 0 && grown ? `nth:${v}` : undefined;
-      return pose(x, floor + below * total + h / 2, 0, 0.42, Math.max(h - 0.035, 0.01), 0.42, s === 0 ? featureAccent(v) : 0, face);
+      return pose(x, FLOOR + below * total + h / 2, 0, 0.42, Math.max(h - 0.035, 0.01), 0.42, s === 0 ? featureAccent(v) : 0, face);
     },
   });
 }
@@ -254,3 +255,4 @@ export const KEYFRAMES: Keyframe[] = [
 export const STILLS = [0, 2, 5, 7, 9];
 export const LOOSE = 2;
 export const BOARD = 4;
+export const CHART = 8;
