@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { Wordmark } from "@/components/layout/brand";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES } from "@/lib/domain/constants";
+import { Background } from "./background";
 import { EntryLink } from "./entry-link";
-import { Particles } from "./particles";
-import { ScrollReveal } from "./scroll-reveal";
+import { ScrollRail } from "./scroll-rail";
 import { SmoothScroll } from "./smooth-scroll";
 import { Story } from "./story";
-import { Words } from "./words";
+import { Telegram } from "./telegram";
 
 const RULES = [
   ["History is permanent", "Every edit is recorded with who made it and when. Nobody can change or delete it, admins included."],
@@ -20,62 +19,60 @@ export function HomePage() {
   return (
     <>
       <SmoothScroll />
-      <Particles />
+      <Background />
+      <ScrollRail />
       <header className="fixed inset-x-0 top-0 z-20 bg-bg/80 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between px-5 sm:px-10">
           <Link href="/">
-            <Wordmark className="text-xl" />
+            {/* The wordmark from brand.tsx, set letter by letter. Its dot drops in last. */}
+            <Telegram className="text-xl font-semibold tracking-tight [&>span>span:last-child]:text-accent">diffly.</Telegram>
           </Link>
           <EntryLink />
         </div>
       </header>
 
-      <main>
+      <main id="main">
         <Story />
 
         <div className="relative">
-          <section className="mx-auto max-w-[1400px] px-5 py-20 sm:px-10 lg:py-32">
-            <ScrollReveal>
-              <h2 className="max-w-3xl text-[clamp(1.875rem,3.2vw,3rem)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance">
-                <Words effect="word-reveal">A record you can rely on</Words>
-              </h2>
-            </ScrollReveal>
+          <section data-section="Rules" className="mx-auto max-w-[1400px] px-5 py-20 sm:px-10 lg:pr-24 xl:pr-52 lg:py-32">
+            <h2 className="max-w-3xl text-[clamp(1.875rem,3.2vw,3rem)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance">
+              <Telegram>A record you can rely on</Telegram>
+            </h2>
             <dl className="mt-12 grid gap-x-16 gap-y-10 sm:grid-cols-2">
               {RULES.map(([title, text]) => (
-                <ScrollReveal key={title} className="max-w-md">
-                  <dt className="block-reveal text-[1.125rem] leading-snug font-medium tracking-tight">{title}</dt>
-                  <dd className="block-reveal mt-2 text-[0.9375rem] leading-relaxed text-pretty text-muted">{text}</dd>
-                </ScrollReveal>
+                <div key={title} className="max-w-md">
+                  <dt className="text-[1.125rem] leading-snug font-medium tracking-tight"><Telegram>{title}</Telegram></dt>
+                  <dd className="mt-2 text-[0.9375rem] leading-relaxed text-pretty text-muted"><Telegram delay={0.2}>{text}</Telegram></dd>
+                </div>
               ))}
             </dl>
           </section>
 
-          <section className="mx-auto grid max-w-[1400px] gap-10 px-5 py-20 sm:px-10 lg:grid-cols-[2fr_3fr] lg:py-32">
-            <ScrollReveal className="lg:sticky lg:top-28 lg:self-start">
+          <section data-section="Roles" className="mx-auto grid max-w-[1400px] gap-10 px-5 py-20 sm:px-10 lg:pr-24 xl:pr-52 lg:grid-cols-[2fr_3fr] lg:py-32">
+            <div className="lg:sticky lg:top-28 lg:self-start">
               <h2 className="text-[clamp(1.875rem,3.2vw,3rem)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance">
-                <Words effect="word-reveal">Everyone gets the view they need</Words>
+                <Telegram>Everyone gets the view they need</Telegram>
               </h2>
-            </ScrollReveal>
+            </div>
             <dl className="divide-y border-y">
               {ROLES.map((role) => (
-                <ScrollReveal key={role} className="grid gap-1 py-5 sm:grid-cols-[12rem_1fr] sm:gap-6">
-                  <dt className="block-reveal text-[1.0625rem] font-medium tracking-tight">{ROLE_LABELS[role]}</dt>
-                  <dd className="block-reveal text-[0.9375rem] leading-relaxed text-muted">{ROLE_DESCRIPTIONS[role]}</dd>
-                </ScrollReveal>
+                <div key={role} className="grid gap-1 py-5 sm:grid-cols-[12rem_1fr] sm:gap-6">
+                  <dt className="text-[1.0625rem] font-medium tracking-tight"><Telegram>{ROLE_LABELS[role]}</Telegram></dt>
+                  <dd className="text-[0.9375rem] leading-relaxed text-muted"><Telegram delay={0.15}>{ROLE_DESCRIPTIONS[role]}</Telegram></dd>
+                </div>
               ))}
             </dl>
           </section>
 
-          <section className="mx-auto max-w-[1400px] px-5 py-24 sm:px-10 lg:py-40">
-            <ScrollReveal>
+          <section data-section="Get started" className="mx-auto lg:flex lg:min-h-[85dvh] lg:flex-col lg:justify-center max-w-[1400px] px-5 py-24 sm:px-10 lg:pr-24 xl:pr-52 lg:py-40">
             <h2 className="max-w-4xl text-[clamp(2.25rem,5vw,4.5rem)] leading-none font-semibold tracking-[-0.045em] text-balance">
-              <Words effect="word-reveal">Pick up where your team left off.</Words>
+              <Telegram>Pick up where your team left off.</Telegram>
             </h2>
-            <p className="block-reveal mt-5 text-[1.0625rem] leading-relaxed text-muted">New here? An admin on your team can add you.</p>
+            <p className="mt-5 text-[1.0625rem] leading-relaxed text-muted"><Telegram delay={0.4}>New here? An admin on your team can add you.</Telegram></p>
             <div className="mt-8">
               <EntryLink large />
             </div>
-            </ScrollReveal>
           </section>
         </div>
       </main>

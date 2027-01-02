@@ -102,9 +102,10 @@ function pages(stepX: number, stepY: number, stepZ: number, linked: boolean): Po
     const o = v - (VERSIONS - 1) / 2;
     return new Vector3(o * stepX, o * stepY, -o * stepZ);
   };
-  const centre = (v: number) => {
-    const [x, y, , , d] = FEATURE[v]!;
-    return origin(v).add(new Vector3(x, y, PAGE_DEPTH / 2 + d / 2));
+  /** Links run from top edge to top edge, clear of what is printed on the features. */
+  const anchor = (v: number) => {
+    const [x, y, , h, d] = FEATURE[v]!;
+    return origin(v).add(new Vector3(x, y + h / 2, PAGE_DEPTH / 2 + d / 2));
   };
   return build({
     panel: (v) => {
@@ -118,8 +119,8 @@ function pages(stepX: number, stepY: number, stepZ: number, linked: boolean): Po
       return pose(o.x + x, o.y + y, o.z + PAGE_DEPTH / 2 + d / 2, w, h, d, s === 0 ? featureAccent(v) : 0, face);
     },
     link: (i) => {
-      const from = centre(i);
-      const to = centre(i + 1);
+      const from = anchor(i);
+      const to = anchor(i + 1);
       const along = to.clone().sub(from);
       const middle = from.clone().add(to).multiplyScalar(0.5);
       const rod = linked ? pose(middle.x, middle.y, middle.z, 0.07, 0.07, along.length(), 1) : hidden(from.x, from.y, from.z);
