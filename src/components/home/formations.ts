@@ -23,9 +23,11 @@ export interface Keyframe {
   lift: number;
   width: number;
   height: number;
+  /** For pages that can be dealt like cards: the way from one to the next. */
+  step?: Vector3;
 }
 
-const VERSIONS = 5;
+export const VERSIONS = 5;
 type Box = [x: number, y: number, w: number, h: number, d: number];
 
 /** One web page, 4.4 × 5.6, drawn as blocks. The feature comes first and differs per version. */
@@ -99,9 +101,18 @@ function build({ panel, block, link = () => hidden(), label = () => hidden() }: 
 }
 
 const featureAccent = (version: number) => 1 - version * 0.17;
+/** Cards of the deck stay stronger, since white is printed on all of them. */
+export const deckAccent = (place: number) => 1 - place * 0.1;
+/** Which page a block belongs to, or -1 for links and labels. */
+export const pageOf = (i: number) => (i < SHEETS ? i : i < SHEETS + BLOCKS ? Math.floor((i - SHEETS) / SLOTS) : -1);
+/** A page this far back in the stack, seen from its middle. */
+export const stackPlace = (place: number, step: Vector3, out: Vector3) => {
+  const o = place - (VERSIONS - 1) / 2;
+  return out.set(o * step.x, o * step.y, -o * step.z);
+};
 
 /** Versions of one page, newest in front. */
-function pages(stepX: number, stepY: number, stepZ: number, linked: boolean): Pose[] {
+function pages(stepX: number, stepY: number, stepZ: number, linked: boolean, deck = false): Pose[] {
   const origin = (v: number) => {
     const o = v - (VERSIONS - 1) / 2;
     return new Vector3(o * stepX, o * stepY, -o * stepZ);
@@ -119,8 +130,10 @@ function pages(stepX: number, stepY: number, stepZ: number, linked: boolean): Po
     block: (v, s) => {
       const [x, y, w, h, d] = s === 0 ? FEATURE[v]! : PAGE[s - 1]!;
       const o = origin(v);
-      const face = s === 0 ? `feature:${v}` : `page:${s}`;
-      return pose(o.x + x, o.y + y, o.z + PAGE_DEPTH / 2 + d / 2, w, h, d, s === 0 ? featureAccent(v) : 0, face);
+      // The page's own head is the same everywhere.
+      const face =
+        deck && s !== 1 && s !== 2 ? `deck:${v}:${s}` : s === 0 ? `feature:${v}` : s === 8 ? `page:8:${v}` : `page:${s}`;
+      return pose(o.x + x, o.y + y, o.z + PAGE_DEPTH / 2 + d / 2, w, h, d, s === 0 ? (deck ? deckAccent(v) : featureAccent(v)) : 0, face);
     },
     link: (i) => {
       const from = anchor(i);
@@ -244,8 +257,8 @@ const key = (poses: Pose[], tiltX: number, tiltY: number, width: number, height:
 
 /** Two keyframes per section: how it looks when it arrives, and after scrolling through it. */
 export const KEYFRAMES: Keyframe[] = [
-  key(pages(0.42, 0.2, 0.95, false), 12, -30, 8, 8),
-  key(pages(0.62, 0.34, 1.4, false), 20, -42, 10.5, 9),
+  { ...key(pages(0.42, 0.2, 0.95, false, true), 12, -30, 8, 8), step: new Vector3(0.42, 0.2, 0.95) },
+  { ...key(pages(0.62, 0.34, 1.4, false, true), 20, -42, 10.5, 9), step: new Vector3(0.62, 0.34, 1.4) },
   key(arriving(false), 12, -14, 8, 8.6, -0.3),
   key(arriving(true), 44, 12, 6.4, 5.6, 1.9),
   key(board(0), 8, -26, 7.6, 6.8),

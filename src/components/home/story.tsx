@@ -234,7 +234,7 @@ export function Story() {
                         >
                             <span className="rise-in flex items-center gap-2 [animation-delay:1.5s]">
                                 <Rotate3d className="size-4" />
-                                Drag to turn, click a block to open it
+                                Drag to turn, click for more
                             </span>
                         </p>
                     )}
