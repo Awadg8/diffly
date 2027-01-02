@@ -12,7 +12,7 @@ export interface Pose {
   size: Vector3;
   /** 0 is neutral, 1 is the full accent colour. */
   accent: number;
-  /** What is printed on the front. See faces.ts. */
+  /** What is printed on the front and back, or after "back:" on the back only. See faces.ts. */
   face?: string;
 }
 
@@ -110,7 +110,7 @@ function pages(stepX: number, stepY: number, stepZ: number, linked: boolean): Po
   return build({
     panel: (v) => {
       const o = origin(v);
-      return pose(o.x, o.y, o.z, 4.4, 5.6, PAGE_DEPTH);
+      return pose(o.x, o.y, o.z, 4.4, 5.6, PAGE_DEPTH, 0, "back:logo");
     },
     block: (v, s) => {
       const [x, y, w, h, d] = s === 0 ? FEATURE[v]! : PAGE[s - 1]!;
@@ -191,7 +191,7 @@ export const boardColumn = (column: number, out: Vector3) => out.set((column - 2
 function board(column: number): Pose[] {
   const cells = ROWS.flatMap((rows, c) => Array.from({ length: rows }, (_, r) => [c, r] as const));
   return build({
-    panel: (v) => pose((v - 2) * COLUMN, 0, 0, 1.26, 5.4, PAGE_DEPTH),
+    panel: (v) => pose((v - 2) * COLUMN, 0, 0, 1.26, 5.4, PAGE_DEPTH, 0, `back:status:${v}`),
     block: (v, s) => {
       const i = v * SLOTS + s;
       if (i === 0) {

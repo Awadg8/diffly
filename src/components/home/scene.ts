@@ -24,6 +24,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { createFaces } from "./faces";
 import { BOARD, boardColumn, COUNT, KEYFRAMES, LEAD, LOOSE, STILLS } from "./formations";
+import { createTurntable } from "./turntable";
 
 export interface SceneOptions {
   canvas: HTMLCanvasElement;
@@ -35,6 +36,8 @@ export interface SceneOptions {
   still: boolean;
   /** Called when the lead card enters another board column. */
   onColumn: (column: number) => void;
+  /** Called whenever the reader turns the scene by dragging it. */
+  onTurn: () => void;
 }
 
 export interface SceneHandle {
@@ -56,20 +59,32 @@ function sizeInstances(shader: WebGLProgramParametersWithUniforms) {
     );
 }
 
-/** Prints the faces on the front of each block, fading from one to the next. */
+/**
+ * Prints the faces on the front and back of each block, fading from one to the next. A face is centred and as
+ * large as fits, so it keeps its proportions on a block of any shape.
+ */
 function printFaces(shader: WebGLProgramParametersWithUniforms) {
   shader.vertexShader = shader.vertexShader
     .replace(
       "#include <common>",
       `#include <common>
        attribute vec4 aFrom; attribute vec4 aTo; attribute float aMix;
-       varying vec2 vFrom; varying vec2 vTo; varying float vMix; varying float vFront;`,
+       varying vec4 vFrom; varying vec4 vTo; varying float vMix; varying float vFront; varying vec2 vBackOnly;
+       // Where the face is in the texture, then where this is on the face, from 0 to 1.
+       vec4 printed(vec4 rect, vec2 at, vec2 size) {
+         vec2 face = max(rect.zw, vec2(0.0001));
+         vec2 spot = at / (face * min(size.x / face.x, size.y / face.y)) + 0.5;
+         return vec4(rect.xy + spot * rect.zw, spot);
+       }`,
     )
     .replace(
       "#include <project_vertex>",
-      `vec2 spot = transformed.xy / max(aSize.xy, vec2(0.001)) + 0.5;
-       vFrom = aFrom.xy + spot * aFrom.zw;
-       vTo = aTo.xy + spot * aTo.zw;
+      `vec2 front = max(aSize.xy, vec2(0.001));
+       // Mirrored on the back, so it reads the right way round from there.
+       vec2 at = vec2(normal.z < 0.0 ? -transformed.x : transformed.x, transformed.y);
+       vFrom = printed(vec4(aFrom.xy, abs(aFrom.z), aFrom.w), at, front);
+       vTo = printed(vec4(aTo.xy, abs(aTo.z), aTo.w), at, front);
+       vBackOnly = vec2(aFrom.z < 0.0, aTo.z < 0.0);
        vMix = aMix;
        vFront = normal.z;
        #include <project_vertex>`,
@@ -79,15 +94,20 @@ function printFaces(shader: WebGLProgramParametersWithUniforms) {
       "#include <common>",
       `#include <common>
        uniform sampler2D uFaces; uniform vec3 uText; uniform vec3 uAccent;
-       varying vec2 vFrom; varying vec2 vTo; varying float vMix; varying float vFront;`,
+       varying vec4 vFrom; varying vec4 vTo; varying float vMix; varying float vFront; varying vec2 vBackOnly;
+       // Nothing beyond the face's own edges, where the texture holds other faces.
+       vec3 inksAt(vec4 at, float backOnly) {
+         vec2 inside = step(vec2(0.0), at.zw) * step(at.zw, vec2(1.0));
+         return texture2D(uFaces, at.xy).rgb * inside.x * inside.y * (1.0 - backOnly * step(0.0, vFront));
+       }`,
     )
     .replace(
       "#include <color_fragment>",
       `#include <color_fragment>
-       vec3 inks = texture2D(uFaces, vFrom).rgb * (1.0 - smoothstep(0.0, 0.45, vMix))
-                 + texture2D(uFaces, vTo).rgb * smoothstep(0.55, 1.0, vMix);
-       // The front and its rounded edge, so nothing printed near the edge is cut off.
-       inks *= step(0.15, vFront);
+       vec3 inks = inksAt(vFrom, vBackOnly.x) * (1.0 - smoothstep(0.0, 0.45, vMix))
+                 + inksAt(vTo, vBackOnly.y) * smoothstep(0.55, 1.0, vMix);
+       // The flat side and its rounded edge, so nothing printed near the edge is cut off.
+       inks *= step(0.15, abs(vFront));
        diffuseColor.rgb = diffuseColor.rgb * (1.0 - min(inks.r + inks.g + inks.b, 1.0))
                         + vec3(1.0) * inks.r + uText * inks.g + uAccent * inks.b;`,
     );
@@ -96,7 +116,7 @@ function printFaces(shader: WebGLProgramParametersWithUniforms) {
 const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
 /** Throws if the browser has no WebGL. The page reads fine without the scene. */
-export function createScene({ canvas, progress, still, onColumn }: SceneOptions): SceneHandle {
+export function createScene({ canvas, progress, still, onColumn, onTurn }: SceneOptions): SceneHandle {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = NeutralToneMapping;
@@ -163,6 +183,10 @@ export function createScene({ canvas, progress, still, onColumn }: SceneOptions)
   const one = new Vector3(1, 1, 1);
   const cardFrom = new Vector3();
   const cardTo = new Vector3();
+  const turntable = createTurntable(canvas, () => {
+    onTurn();
+    if (still) draw();
+  });
   const pointer = { x: 0, y: 0, easedX: 0, easedY: 0 };
 
   let aspect = 1;
@@ -247,8 +271,8 @@ export function createScene({ canvas, progress, still, onColumn }: SceneOptions)
 
     const turn = moving ? ease(mix) : mix;
     group.position.y = MathUtils.lerp(from.lift, to.lift, turn);
-    group.rotation.x = MathUtils.lerp(from.tilt[0], to.tilt[0], turn) + pointer.easedY * 0.07;
-    group.rotation.y = MathUtils.lerp(from.tilt[1], to.tilt[1], turn) + pointer.easedX * 0.12;
+    group.rotation.x = MathUtils.lerp(from.tilt[0], to.tilt[0], turn) + pointer.easedY * 0.07 + turntable.pitch;
+    group.rotation.y = MathUtils.lerp(from.tilt[1], to.tilt[1], turn) + pointer.easedX * 0.12 + turntable.yaw;
     if (!still) group.rotation.y += Math.sin(time * 0.35) * 0.03;
 
     // Back off until the formation fits, whichever way the canvas is narrower.
@@ -265,7 +289,9 @@ export function createScene({ canvas, progress, still, onColumn }: SceneOptions)
     time += delta;
     // Slow while the page first assembles, then close behind the scroll, which is already smooth.
     const rate = MathUtils.lerp(2.5, 9, MathUtils.clamp((time - 1.2) / 1.5, 0, 1));
+    const before = shown;
     shown = MathUtils.damp(shown, progress(), rate, delta);
+    turntable.update(delta, shown - before);
     pointer.easedX = MathUtils.damp(pointer.easedX, pointer.x, 3, delta);
     pointer.easedY = MathUtils.damp(pointer.easedY, pointer.y, 3, delta);
     draw();
@@ -293,6 +319,7 @@ export function createScene({ canvas, progress, still, onColumn }: SceneOptions)
   function onScroll() {
     const next = stillFrame();
     if (next === shown) return;
+    turntable.update(0, next - shown);
     shown = next;
     draw();
   }
@@ -327,6 +354,7 @@ export function createScene({ canvas, progress, still, onColumn }: SceneOptions)
     setDark,
     dispose() {
       cancelAnimationFrame(frame);
+      turntable.dispose();
       resizing.disconnect();
       seeing.disconnect();
       document.removeEventListener("visibilitychange", schedule);

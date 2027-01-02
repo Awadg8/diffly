@@ -105,8 +105,11 @@ export function ScrollRail() {
       wheels(count).forEach((wheel, i) => {
         digits.current[i]!.style.transform = `translateY(${-wheel * DIGIT}px)`;
       });
+    /** React removes the elements shortly before this effect is cleaned up, and a frame can fall in between. */
+    const removed = () => !canvas.current;
     /** Rolls towards the goal and always comes to rest on whole digits. */
     const roll = (now: number) => {
+      if (removed()) return;
       const seconds = Math.min((now - rolledAt) / 1000, 0.1);
       rolledAt = now;
       const left = goal - count;
@@ -211,6 +214,7 @@ export function ScrollRail() {
     };
 
     const update = () => {
+      if (removed()) return;
       const at = clamp(window.scrollY / scrollRange());
       drawRuler(at);
       placeNames(window.scrollY);
@@ -226,6 +230,7 @@ export function ScrollRail() {
       frame = requestAnimationFrame(update);
     };
     const resize = () => {
+      if (removed()) return;
       const ratio = window.devicePixelRatio;
       canvas.current!.width = WIDTH * ratio;
       canvas.current!.height = (window.innerHeight - HEADER) * ratio;
