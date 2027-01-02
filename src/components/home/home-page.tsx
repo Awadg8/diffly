@@ -35,7 +35,7 @@ const SECTION = "mx-auto max-w-[1600px] px-5 py-20 sm:px-10 lg:py-32";
 const HEADING =
     "max-w-3xl text-[clamp(1.875rem,3.2vw,3rem)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance";
 
-/** The public front page. Everything behind it needs an account. */
+/** The public  front page. Everything behind it needs an account. */
 export function HomePage() {
     return (
         <>
