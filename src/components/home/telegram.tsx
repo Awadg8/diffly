@@ -109,8 +109,19 @@ function play(root: HTMLElement, delay: number): Animation[] {
   return running;
 }
 
+/** A word and its closing punctuation, which comes in by itself. */
+const splitWord = (word: string) => word.split(/(?=[.,;:!?]+$)/).flatMap((part, i) => (i ? [...part] : part));
+
+interface TelegramProps {
+  children: string;
+  delay?: number;
+  className?: string;
+  /** What moves by itself. Long text goes by word: in small type it looks the same, with a fifth of the work. */
+  by?: "letter" | "word";
+}
+
 /** Plays each time the text comes into view. Screen readers get the sentence whole. */
-export function Telegram({ children, delay = 0, className }: { children: string; delay?: number; className?: string }) {
+export function Telegram({ children, delay = 0, className, by = "letter" }: TelegramProps) {
   const ref = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
@@ -159,7 +170,7 @@ export function Telegram({ children, delay = 0, className }: { children: string;
         {children.split(" ").flatMap((word, i) => [
           i > 0 && " ",
           <span key={i} className="relative inline-block whitespace-nowrap">
-            {[...word].map((letter, n) => (
+            {(by === "word" ? splitWord(word) : [...word]).map((letter, n) => (
               <span key={n} className="telegram-letter inline-block">
                 {letter}
               </span>

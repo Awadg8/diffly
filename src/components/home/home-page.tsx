@@ -22,7 +22,7 @@ export function HomePage() {
       <SmoothScroll />
       <Background />
       <ScrollRail />
-      <header className="fixed inset-x-0 top-0 z-20 bg-bg/80 backdrop-blur-md">
+      <header className="fixed inset-x-0 top-0 z-20 bg-bg/90">
         <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between px-5 sm:px-10">
           <Link href="/" className="flex items-center gap-1.5 text-xl">
             {/* The logo from brand.tsx, with its name set letter by letter. The dot drops in last. */}
@@ -45,7 +45,7 @@ export function HomePage() {
               {RULES.map(([title, text]) => (
                 <div key={title} className="max-w-md">
                   <dt className="text-[1.125rem] leading-snug font-medium tracking-tight"><Telegram>{title}</Telegram></dt>
-                  <dd className="mt-2 text-[0.9375rem] leading-relaxed text-pretty text-muted"><Telegram delay={0.2}>{text}</Telegram></dd>
+                  <dd className="mt-2 text-[0.9375rem] leading-relaxed text-pretty text-muted"><Telegram delay={0.2} by="word">{text}</Telegram></dd>
                 </div>
               ))}
             </dl>
@@ -61,7 +61,7 @@ export function HomePage() {
               {ROLES.map((role) => (
                 <div key={role} className="grid gap-1 py-5 sm:grid-cols-[12rem_1fr] sm:gap-6">
                   <dt className="text-[1.0625rem] font-medium tracking-tight"><Telegram>{ROLE_LABELS[role]}</Telegram></dt>
-                  <dd className="text-[0.9375rem] leading-relaxed text-muted"><Telegram delay={0.15}>{ROLE_DESCRIPTIONS[role]}</Telegram></dd>
+                  <dd className="text-[0.9375rem] leading-relaxed text-muted"><Telegram delay={0.15} by="word">{ROLE_DESCRIPTIONS[role]}</Telegram></dd>
                 </div>
               ))}
             </dl>
@@ -71,7 +71,7 @@ export function HomePage() {
             <h2 className="max-w-4xl text-[clamp(2.25rem,5vw,4.5rem)] leading-none font-semibold tracking-[-0.045em] text-balance">
               <Telegram>Pick up where your team left off.</Telegram>
             </h2>
-            <p className="mt-5 text-[1.0625rem] leading-relaxed text-muted"><Telegram delay={0.4}>New here? An admin on your team can add you.</Telegram></p>
+            <p className="mt-5 text-[1.0625rem] leading-relaxed text-muted"><Telegram delay={0.4} by="word">New here? An admin on your team can add you.</Telegram></p>
             <div className="mt-8">
               <EntryLink large />
             </div>
