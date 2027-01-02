@@ -35,17 +35,26 @@ export function Story() {
     const wide = window.matchMedia("(min-width: 1024px)");
     const sections = [...root.current!.querySelectorAll("section")];
 
+    /** Where each section is on the page. Measured once, since reading it on every frame is slow. */
+    let places: { top: number; height: number }[] = [];
+    const measure = () => {
+      places = sections.map((section) => {
+        const { top, height } = section.getBoundingClientRect();
+        return { top: top + window.scrollY, height };
+      });
+    };
+    measure();
+
     /** Section n runs from 2n to 2n + 1 while it is held, and moves on to the next in the unit after. */
     const position = () => {
       // On small screens the scene covers the top, and sections are held below it.
       const top = wide.matches ? 0 : window.innerHeight * 0.46;
       const room = window.innerHeight - top;
       let at = 0;
-      sections.forEach((section, n) => {
-        const rect = section.getBoundingClientRect();
-        const passed = top - rect.top;
+      places.forEach((place, n) => {
+        const passed = top + window.scrollY - place.top;
         if (passed < 0) return;
-        const held = Math.max(rect.height - room, 1);
+        const held = Math.max(place.height - room, 1);
         at = passed <= held ? 2 * n + passed / held : 2 * n + 1 + clamp((passed - held) / room);
       });
       return at;
@@ -54,19 +63,22 @@ export function Story() {
     const progress = () => Math.min(position(), sections.length * 2 - 1);
 
     let frame = 0;
+    const left: number[] = [];
     const tall = window.matchMedia("(min-height: 35rem)");
     const animateText = () => {
       const at = position();
       sections.forEach((section, n) => {
-        const style = section.style;
-        if (motion.matches || !tall.matches) {
-          style.removeProperty("--leave");
-          return;
-        }
+        const { style } = section.firstElementChild as HTMLElement;
         // The old text is gone before the new text comes into view.
         // On large screens the last text leaves beside the scene, so it can stay.
         const stays = wide.matches && n === sections.length - 1;
-        style.setProperty("--leave", stays ? "0" : clamp((at - 2 * n - 1) / (wide.matches ? 0.4 : 0.16)).toFixed(3));
+        const held = motion.matches || !tall.matches || stays;
+        const leave = held ? 0 : clamp((at - 2 * n - 1) / (wide.matches ? 0.4 : 0.16));
+        // Most of the time nothing changes, and then nothing is touched.
+        if (leave === left[n]) return;
+        left[n] = leave;
+        style.opacity = leave ? String(1 - leave) : "";
+        style.transform = leave ? `translateY(${leave * -2.5}rem)` : "";
       });
     };
     const schedule = () => {
@@ -75,6 +87,11 @@ export function Story() {
     };
     animateText();
     window.addEventListener("scroll", schedule, { passive: true });
+    const resizing = new ResizeObserver(() => {
+      measure();
+      schedule();
+    });
+    resizing.observe(document.body);
     window.addEventListener("resize", schedule);
 
     // The font has to be there before it can be drawn on the blocks.
@@ -83,7 +100,9 @@ export function Story() {
         if (cancelled) return;
         handle.current = createScene({ canvas: canvas.current!, progress, still: motion.matches, onColumn: setColumn, onTurn: () => setTurned(true) });
         handle.current.setDark(darkNow.current);
-        setShown(true);
+        return handle.current.ready.then(() => {
+          if (!cancelled) setShown(true);
+        });
       })
       // Without WebGL the text stands on its own.
       .catch((error: unknown) => console.warn("[diffly] The homepage scene could not start", error));
@@ -93,6 +112,7 @@ export function Story() {
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      resizing.disconnect();
       handle.current?.dispose();
       handle.current = null;
     };
@@ -199,10 +219,6 @@ function Chapter({ name, first, children }: { name: SectionName; first?: boolean
     >
       <div
         className="flex items-center py-16 tall:sticky tall:top-[46dvh] tall:min-h-[54dvh] tall:py-6 tall:lg:top-0 tall:lg:min-h-dvh"
-        style={{
-          opacity: "calc(1 - var(--leave, 0))",
-          transform: "translateY(calc(var(--leave, 0) * -2.5rem))",
-        }}
       >
         <div className={cn("pointer-events-auto w-full", first ? "lg:max-w-[44%]" : "max-w-xl lg:max-w-[36%]")}>{children}</div>
       </div>
@@ -219,6 +235,6 @@ const Title = ({ children }: { children: string }) => (
 /** Follows its title. */
 const Lead = ({ children }: { children: string }) => (
   <p className="mt-5 max-w-[34rem] text-[1.0625rem] leading-relaxed text-pretty">
-    <Telegram delay={0.45}>{children}</Telegram>
+    <Telegram delay={0.45} by="word">{children}</Telegram>
   </p>
 );

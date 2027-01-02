@@ -93,13 +93,15 @@ export function ScrollRail() {
     const ink = style.getPropertyValue("--fg");
     const accent = style.getPropertyValue("--accent");
     const font = `10px ${getComputedStyle(canvas.current!).fontFamily}`;
+    // Measured when the page changes size, not on every frame.
     let stops = measure();
+    let range = scrollRange();
     let frame = 0;
     let counting = 0;
     let goal = 0;
     let rolledAt = 0;
     let section = -1;
-    let count = Math.round(clamp(window.scrollY / scrollRange()) * 100);
+    let count = Math.round(clamp(window.scrollY / range) * 100);
 
     const showCount = () =>
       wheels(count).forEach((wheel, i) => {
@@ -151,7 +153,6 @@ export function ScrollRail() {
         }
       }
       // Where each section begins.
-      const range = scrollRange();
       for (const { start } of stops) line(y((start / range) * 100), 16, accent, 0.9, 2);
       line(marker, WIDTH, accent, 1, 2);
     };
@@ -179,7 +180,7 @@ export function ScrollRail() {
       const current = travel.findLastIndex(({ arrive }) => arrive > 0.5);
       // A new section announces itself from the marker.
       if (section >= 0 && current !== section && !still) {
-        ripple(window.innerWidth - WIDTH / 2, HEADER + INSET + clamp(scroll / scrollRange()) * trackHeight(), 0.7);
+        ripple(window.innerWidth - WIDTH / 2, HEADER + INSET + clamp(scroll / range) * trackHeight(), 0.7);
       }
       section = current;
 
@@ -215,7 +216,7 @@ export function ScrollRail() {
 
     const update = () => {
       if (removed()) return;
-      const at = clamp(window.scrollY / scrollRange());
+      const at = clamp(window.scrollY / range);
       drawRuler(at);
       placeNames(window.scrollY);
       goal = Math.round(at * 100);
@@ -236,6 +237,7 @@ export function ScrollRail() {
       canvas.current!.height = (window.innerHeight - HEADER) * ratio;
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       stops = measure();
+      range = scrollRange();
       measureLetters();
       update();
     };

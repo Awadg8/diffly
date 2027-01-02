@@ -56,10 +56,12 @@ export function Background() {
     let columns = 0;
     let rows = 0;
     let shift = 0;
+    let dots: CanvasPattern | null = null;
     let width = 0;
     let height = 0;
     let frame = 0;
     let last = 0;
+    let busyAt = 0;
     let scroll = window.scrollY;
     let speed = 0;
 
@@ -117,11 +119,16 @@ export function Background() {
     };
 
     const drawGrid = () => {
-      context.fillStyle = ink;
+      // All the dots in one go. Those that have opened are wiped out again below.
+      context.save();
+      context.translate(0, shift - GRID / 2);
       context.globalAlpha = 0.13;
+      context.fillStyle = dots!;
+      context.fillRect(0, -GRID, width, height + GRID * 2);
+      context.restore();
       for (let row = 0, i = 0; row < rows; row++)
         for (let column = 0; column < columns; column++, i++)
-          if (open[i]! < 0.04) context.fillRect(column * GRID + GRID / 2 - 0.75, (row - 1) * GRID + shift - 0.75, 1.5, 1.5);
+          if (open[i]! >= 0.04) context.clearRect(column * GRID + GRID / 2 - 2, (row - 1) * GRID + shift - 2, 4, 4);
 
       context.lineCap = "butt";
       for (let row = 0, i = 0; row < rows; row++) {
@@ -189,6 +196,9 @@ export function Background() {
 
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
+      // Drifting dust needs only half the frames. Anything that answers the reader gets them all.
+      if (window.scrollY !== scroll || waves.length || pointer.x !== pointer.lastX || pointer.y !== pointer.lastY) busyAt = now;
+      if (now - busyAt > 600 && now - last < 30) return;
       const delta = Math.min((now - last) / 1000, 0.1);
       last = now;
       const moved = window.scrollY - scroll;
@@ -214,6 +224,15 @@ export function Background() {
       canvas.width = width * ratio;
       canvas.height = height * ratio;
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      // One cell of the grid, drawn at the screen's own resolution.
+      const cell = document.createElement("canvas");
+      cell.width = cell.height = Math.round(GRID * ratio);
+      const pen = cell.getContext("2d")!;
+      pen.scale(ratio, ratio);
+      pen.fillStyle = ink;
+      pen.fillRect(GRID / 2 - 0.75, GRID / 2 - 0.75, 1.5, 1.5);
+      dots = context.createPattern(cell, "repeat");
+      dots!.setTransform(new DOMMatrix().scale(GRID / cell.width));
       columns = Math.ceil(width / GRID);
       // One spare row above and below, for the shift.
       rows = Math.ceil(height / GRID) + 2;

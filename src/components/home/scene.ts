@@ -3,6 +3,7 @@ import {
   DirectionalLight,
   DynamicDrawUsage,
   Group,
+  HemisphereLight,
   InstancedBufferAttribute,
   InstancedMesh,
   MathUtils,
@@ -12,15 +13,14 @@ import {
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
-  PMREMGenerator,
   Quaternion,
   RGBADepthPacking,
   Scene,
   Vector3,
   WebGLRenderer,
+  WebGLRenderTarget,
   type WebGLProgramParametersWithUniforms,
 } from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { createFaces } from "./faces";
 import { BOARD, boardColumn, COUNT, KEYFRAMES, LEAD, LOOSE, STILLS } from "./formations";
@@ -41,12 +41,16 @@ export interface SceneOptions {
 }
 
 export interface SceneHandle {
+  /** Settles once the scene can be drawn without holding up the page. */
+  ready: Promise<void>;
   setDark: (dark: boolean) => void;
   dispose: () => void;
 }
 
 const RADIUS = 0.07;
 const MAX_STAGGER = 0.45;
+/** Seconds without input after which it only sways, and half the frames are enough. */
+const CALM = 0.6;
 
 /** Sizes each instance in the shader, so corners stay round instead of stretching with the block. */
 function sizeInstances(shader: WebGLProgramParametersWithUniforms) {
@@ -120,24 +124,23 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = NeutralToneMapping;
+  // Asking for errors makes the browser wait for each shader.
+  renderer.debug.checkShaderErrors = process.env.NODE_ENV === "development";
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
 
   const scene = new Scene();
-  const pmrem = new PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const environment = pmrem.fromScene(room, 0.04);
-  room.dispose();
-  pmrem.dispose();
-  scene.environment = environment.texture;
+  // Plain lights. An environment map would look much the same here, and freezes the page while it is made.
+  const ambient = new HemisphereLight(0xffffff, 0x9a9da3);
+  scene.add(ambient);
 
   const key = new DirectionalLight(0xffffff, 2);
   key.position.set(-5, 9, 10);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(1024, 1024);
   Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 32 });
   key.shadow.normalBias = 0.03;
-  key.shadow.radius = 5;
+  key.shadow.radius = 2.5;
   scene.add(key);
 
   const camera = new PerspectiveCamera(26, 1, 1, 80);
@@ -185,6 +188,7 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
   const cardTo = new Vector3();
   const turntable = createTurntable(canvas, () => {
     onTurn();
+    busyAt = time + 2;
     if (still) draw();
   });
   const pointer = { x: 0, y: 0, easedX: 0, easedY: 0 };
@@ -197,7 +201,10 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
   let frame = 0;
   let last = 0;
   let time = 0;
+  let busyAt = 0;
   let visible = true;
+  let compiled = false;
+  let disposed = false;
 
   /** With reduced motion each section shows one fixed arrangement. */
   function stillFrame() {
@@ -231,6 +238,7 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
   }
 
   function draw() {
+    if (!compiled) return;
     const index = MathUtils.clamp(Math.floor(shown), 0, KEYFRAMES.length - 2);
     const from = KEYFRAMES[index]!;
     const to = KEYFRAMES[index + 1]!;
@@ -284,13 +292,16 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
 
   function tick(now: number) {
     frame = requestAnimationFrame(tick);
+    const target = progress();
+    if (Math.abs(target - shown) > 0.001) busyAt = time;
+    if (time - busyAt > CALM && now - last < 30) return;
     const delta = Math.min((now - last) / 1000, 0.1);
     last = now;
     time += delta;
     // Slow while the page first assembles, then close behind the scroll, which is already smooth.
     const rate = MathUtils.lerp(2.5, 9, MathUtils.clamp((time - 1.2) / 1.5, 0, 1));
     const before = shown;
-    shown = MathUtils.damp(shown, progress(), rate, delta);
+    shown = MathUtils.damp(shown, target, rate, delta);
     turntable.update(delta, shown - before);
     pointer.easedX = MathUtils.damp(pointer.easedX, pointer.x, 3, delta);
     pointer.easedY = MathUtils.damp(pointer.easedY, pointer.y, 3, delta);
@@ -300,7 +311,7 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
   /** Runs only while the scene can be seen. */
   function schedule() {
     cancelAnimationFrame(frame);
-    if (still || !visible || document.hidden) return;
+    if (still || !compiled || !visible || document.hidden) return;
     last = performance.now();
     frame = requestAnimationFrame(tick);
   }
@@ -325,6 +336,7 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
   }
   function onPointer(event: PointerEvent) {
     if (event.pointerType !== "mouse") return;
+    busyAt = Math.max(busyAt, time);
     pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
     pointer.y = (event.clientY / window.innerHeight) * 2 - 1;
   }
@@ -334,7 +346,7 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
     accent.set(dark ? "#3b82f6" : "#2563eb");
     inkAccent.copy(accent);
     inkText.set(dark ? "#f4f5f7" : "#14161b");
-    scene.environmentIntensity = dark ? 0.35 : 0.62;
+    ambient.intensity = dark ? 2.2 : 2.9;
     key.intensity = dark ? 2.4 : 1.9;
     draw();
   }
@@ -350,9 +362,31 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
   if (still) window.addEventListener("scroll", onScroll, { passive: true });
   else window.addEventListener("pointermove", onPointer, { passive: true });
 
+  /** Both shaders are made in the background: drawing would make them too, but with the page on hold. */
+  async function compile() {
+    const compiling = [renderer.compileAsync(scene, camera)];
+    // Shadows are drawn to a texture, which needs another version of the shader than the screen does.
+    const texture = new WebGLRenderTarget(1, 1);
+    const caster = new InstancedMesh(geometry, depth, 1);
+    renderer.setRenderTarget(texture);
+    compiling.push(renderer.compileAsync(caster, camera, scene));
+    renderer.setRenderTarget(null);
+    await Promise.all(compiling);
+    caster.dispose();
+    texture.dispose();
+  }
+  const ready = compile().then(() => {
+    if (disposed) return;
+    compiled = true;
+    draw();
+    schedule();
+  });
+
   return {
+    ready,
     setDark,
     dispose() {
+      disposed = true;
       cancelAnimationFrame(frame);
       turntable.dispose();
       resizing.disconnect();
@@ -365,7 +399,6 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
       geometry.dispose();
       material.dispose();
       depth.dispose();
-      environment.dispose();
       key.dispose();
       renderer.dispose();
     },
