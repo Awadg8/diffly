@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LogoMark } from "@/components/layout/brand";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES } from "@/lib/domain/constants";
 import { Background } from "./background";
 import { EntryLink } from "./entry-link";
@@ -23,9 +24,10 @@ export function HomePage() {
       <ScrollRail />
       <header className="fixed inset-x-0 top-0 z-20 bg-bg/80 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between px-5 sm:px-10">
-          <Link href="/">
-            {/* The wordmark from brand.tsx, set letter by letter. Its dot drops in last. */}
-            <Telegram className="text-xl font-semibold tracking-tight [&>span>span:last-child]:text-accent">diffly.</Telegram>
+          <Link href="/" className="flex items-center gap-1.5 text-xl">
+            {/* The logo from brand.tsx, with its name set letter by letter. The dot drops in last. */}
+            <LogoMark className="rise-in [animation-delay:0s]" />
+            <span><Telegram className="font-semibold tracking-tight [&>span>span:last-child]:text-accent">diffly.</Telegram></span>
           </Link>
           <EntryLink />
         </div>

@@ -1,9 +1,10 @@
 import { CanvasTexture, LinearMipmapLinearFilter, NoColorSpace, Vector4 } from "three";
 import { STATUS_LABELS } from "@/lib/domain/constants";
+import { LOGO_PATH } from "@/components/layout/brand";
 import { BOARD_STATUSES } from "./board";
 
 /**
- * What is printed on the front of the blocks. Everything is drawn once into one texture.
+ * What is printed on the blocks. Everything is drawn once into one texture.
  * The colour channels are not colours but inks, which the shader fills in for the current theme:
  * red is paper white, green is text, blue is the accent.
  */
@@ -256,6 +257,21 @@ const FACES: Record<string, Face> = {
       ];
     }),
   ),
+  /** For the back of a page. */
+  logo: {
+    w: 2.6,
+    h: 0.9,
+    draw: (p) => {
+      p.c.save();
+      p.c.translate(-0.68, -0.2);
+      p.c.scale(0.4 / 32, 0.4 / 32);
+      p.c.fillStyle = ACCENT;
+      p.c.fill(new Path2D(LOGO_PATH), "evenodd");
+      p.c.restore();
+      p.text("diffly", -0.22, -0.01, 0.38, TEXT, { weight: 600 });
+      p.disc(ACCENT, 0.77, 0.1, 0.035);
+    },
+  },
   lead: {
     w: 1.1,
     h: 0.6,
@@ -353,5 +369,8 @@ export function createFaces(fontFamily: string, anisotropy: number) {
   texture.anisotropy = anisotropy;
   /** The corner of the texture is left empty for blocks with nothing on them. */
   const blank = new Vector4(0, 1, 0, 0);
-  return { texture, rect: (name: string | undefined) => (name && rects.get(name)) || blank };
+  const backs = new Map([...rects].map(([name, { x, y, z, w }]) => [`back:${name}`, new Vector4(x, y, -z, w)]));
+  /** With "back:" before its name a face is printed on the back only, which a negative width tells the shader. */
+  const rect = (name: string | undefined) => (name && (rects.get(name) ?? backs.get(name))) || blank;
+  return { texture, rect };
 }

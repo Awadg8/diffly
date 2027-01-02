@@ -1,5 +1,6 @@
 "use client";
 
+import { Rotate3d } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SOURCE_LABELS, STATUS_LABELS } from "@/lib/domain/constants";
@@ -19,6 +20,7 @@ export function Story() {
   const handle = useRef<SceneHandle>(null);
   const [column, setColumn] = useState(0);
   const [shown, setShown] = useState(false);
+  const [turned, setTurned] = useState(false);
   const dark = useTheme().resolvedTheme === "dark";
   const darkNow = useRef(dark);
 
@@ -79,7 +81,7 @@ export function Story() {
     void Promise.all([import("./scene"), document.fonts.ready])
       .then(([{ createScene }]) => {
         if (cancelled) return;
-        handle.current = createScene({ canvas: canvas.current!, progress, still: motion.matches, onColumn: setColumn });
+        handle.current = createScene({ canvas: canvas.current!, progress, still: motion.matches, onColumn: setColumn, onTurn: () => setTurned(true) });
         handle.current.setDark(darkNow.current);
         setShown(true);
       })
@@ -104,8 +106,26 @@ export function Story() {
           <canvas
             ref={canvas}
             aria-hidden
-            className={cn("block size-full transition-opacity duration-700", shown ? "opacity-100" : "opacity-0")}
+            className={cn(
+              // Sideways a finger turns the scene, up and down it still scrolls the page.
+              "block size-full cursor-grab touch-pan-y transition-opacity duration-700 select-none data-dragging:cursor-grabbing",
+              shown ? "opacity-100" : "opacity-0",
+            )}
           />
+          {shown && (
+            <p
+              aria-hidden
+              className={cn(
+                "pointer-events-none absolute inset-x-0 bottom-1 flex justify-center text-sm text-muted transition-opacity duration-500 lg:bottom-8 lg:pr-14 lg:pl-[42%] xl:pr-44",
+                turned && "opacity-0",
+              )}
+            >
+              <span className="rise-in flex items-center gap-2 [animation-delay:1.5s]">
+                <Rotate3d className="size-4" />
+                Drag to turn
+              </span>
+            </p>
+          )}
         </div>
       </div>
 
@@ -172,7 +192,8 @@ function Chapter({ name, first, children }: { name: SectionName; first?: boolean
       data-section={name}
       data-held
       className={cn(
-        "relative mx-auto max-w-[1400px] px-5 sm:px-10",
+        // Lets the scene behind be dragged beside the text.
+        "pointer-events-none relative mx-auto max-w-[1400px] px-5 sm:px-10",
         first ? "tall:motion-safe:h-[100dvh] tall:motion-safe:lg:h-[160dvh]" : "tall:motion-safe:h-[150dvh] tall:motion-safe:lg:h-[230dvh]",
       )}
     >
@@ -183,7 +204,7 @@ function Chapter({ name, first, children }: { name: SectionName; first?: boolean
           transform: "translateY(calc(var(--leave, 0) * -2.5rem))",
         }}
       >
-        <div className={cn("w-full", first ? "lg:max-w-[44%]" : "max-w-xl lg:max-w-[36%]")}>{children}</div>
+        <div className={cn("pointer-events-auto w-full", first ? "lg:max-w-[44%]" : "max-w-xl lg:max-w-[36%]")}>{children}</div>
       </div>
     </section>
   );
