@@ -7,6 +7,7 @@ import { ScrollRail } from "./scroll-rail";
 import { SmoothScroll } from "./smooth-scroll";
 import { Story } from "./story";
 import { Telegram } from "./telegram";
+import { ThemeButton } from "./theme-button";
 
 const RULES = [
   ["History is permanent", "Every edit is recorded with who made it and when. Nobody can change or delete it, admins included."],
@@ -29,7 +30,10 @@ export function HomePage() {
             <LogoMark className="rise-in [animation-delay:0s]" />
             <span><Telegram className="font-semibold tracking-tight [&>span>span:last-child]:text-accent">diffly.</Telegram></span>
           </Link>
-          <EntryLink />
+          <div className="flex items-center gap-2">
+            <ThemeButton />
+            <EntryLink />
+          </div>
         </div>
       </header>
 

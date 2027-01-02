@@ -147,6 +147,12 @@
     animation: rise-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.8s both;
   }
 }
+@keyframes theme-icon {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.5);
+  }
+}
 @keyframes rise-in {
   from {
     opacity: 0;
