@@ -15,32 +15,49 @@ const PX = 236;
 const SIZE = 2048;
 const GAP = 8;
 
-/** Example requests for an imaginary coffee shop's website. */
+/** Example requests, the same ones that scripts/seed-local.ts adds to a local copy of Diffly. */
 const ASKS = [
-  ["mail", "Email", "Change the", "hero image"],
-  ["chat", "WhatsApp", "The logo looks", "blurry on phones"],
-  ["phone", "Phone call", "Update our", "opening hours"],
-  ["pen", "Figma", "New footer", "design is ready"],
-  ["people", "Meeting", "Add a page", "for careers"],
-  ["mail", "Email", "Checkout button", "does nothing"],
-  ["chat", "Verbal", "Make the menu", "easier to find"],
-  ["people", "Meeting", "Show prices", "with tax"],
+  ["mail", "Email", "Change the", "banner image"],
+  ["chat", "WhatsApp", "Restore the", "previous layout"],
+  ["phone", "Phone call", "Order export", "is failing"],
+  ["pen", "Figma", "Simplify the", "application form"],
+  ["people", "Meeting", "Show partner", "prices by region"],
+  ["mail", "Email", "Update our", "office address"],
+  ["chat", "Verbal", "New banner", "text and button"],
+  ["people", "Meeting", "Filter the", "news by year"],
 ] as const;
 export const ASK_COUNT = ASKS.length;
 
 const TASKS = [
-  "Fix mobile menu",
-  "New footer",
-  "Opening hours",
-  "Careers page",
-  "Sharper logo",
-  "Checkout button",
-  "Prices with tax",
-  "Faster homepage",
-  "Contact form",
-  "Page titles",
+  "Application form",
+  "Office address",
+  "Cookie consent",
+  "Newsroom filter",
+  "Broken links",
+  "Order export",
+  "Sign-in session",
+  "Press contact",
+  "Currency switch",
+  "Partner prices",
 ];
 export const TASK_COUNT = TASKS.length;
+
+/** One banner, changed five times: what each request in the chain asked for, and the hours it took. */
+const CHAIN = [
+  ["Change", "image", "Email", "3 h"],
+  ["Restore", "layout", "WhatsApp", "3 h"],
+  ["New text", "and button", "Verbal", "2 h"],
+  ["Change", "image", "Email", "1.5 h"],
+  ["Banner", "redesign", "Figma", "7 h"],
+] as const;
+/** Sizes match FEATURE in formations.ts. */
+const CHAIN_SIZES = [
+  [1.9, 1.7, 0.3],
+  [1.6, 1.4, 0.27],
+  [1.9, 1.1, 0.23],
+  [1.3, 1.3, 0.23],
+  [1.9, 0.9, 0.2],
+] as const;
 
 /** Newest first, like the versions in the scene. */
 const CHAIN_IDS = ["CR-0087", "CR-0063", "CR-0041", "CR-0026", "CR-0012"];
@@ -90,35 +107,6 @@ class Pen {
   }
   box(ink: string, x: number, y: number, w: number, h: number, r: number, alpha = 1) {
     this.fill(ink, alpha, () => this.c.roundRect(x, y, w, h, r));
-  }
-  /** A cup seen from the side, standing on y. */
-  cup(ink: string, x: number, y: number, s: number) {
-    const { c } = this;
-    this.fill(ink, 1, () => {
-      c.moveTo(x - s * 0.5, y - s * 0.7);
-      c.lineTo(x + s * 0.5, y - s * 0.7);
-      c.bezierCurveTo(x + s * 0.5, y - s * 0.1, x + s * 0.3, y, x, y);
-      c.bezierCurveTo(x - s * 0.3, y, x - s * 0.5, y - s * 0.1, x - s * 0.5, y - s * 0.7);
-    });
-    this.stroke(ink, s * 0.09, () => c.arc(x + s * 0.5, y - s * 0.44, s * 0.17, -Math.PI / 2, Math.PI / 2));
-    for (const dx of [-0.2, 0.05, 0.3])
-      this.stroke(ink, s * 0.055, () => {
-        c.moveTo(x + dx * s, y - s * 0.85);
-        c.bezierCurveTo(x + (dx - 0.15) * s, y - s, x + (dx + 0.12) * s, y - s * 1.1, x + (dx - 0.04) * s, y - s * 1.28);
-      }, 0.8);
-  }
-  waves(ink: string, y: number, alpha: number) {
-    const { c, w, h } = this;
-    this.fill(ink, alpha, () => {
-      c.moveTo(-w / 2, y);
-      const step = w / 4;
-      for (let i = 0; i < 4; i++) {
-        const x = -w / 2 + i * step;
-        c.bezierCurveTo(x + step * 0.35, y - 0.09, x + step * 0.65, y + 0.09, x + step, y);
-      }
-      c.lineTo(w / 2, h / 2);
-      c.lineTo(-w / 2, h / 2);
-    });
   }
   icon(name: string, x: number, y: number, size: number, ink: string) {
     const { c } = this;
@@ -173,103 +161,107 @@ const line = (w: number, h: number, s: string, size: number, options: { weight?:
   draw: (p) => p.text(s, -w / 2 + 0.09, 0.005, size, TEXT, options),
 });
 
-const product = (name: string, draw: (p: Pen) => void): Face => ({
+const tile = (name: string, draw: (p: Pen) => void): Face => ({
   w: 1.22,
   h: 1.3,
   draw: (p) => {
     draw(p);
-    p.text(name, -0.5, 0.42, 0.14, TEXT, { weight: 600 });
+    p.text(name, -0.46, 0.4, 0.14, TEXT, { weight: 600 });
   },
 });
 
 /** Sizes match the blocks in formations.ts. */
 const FACES: Record<string, Face> = {
-  "page:1": line(0.56, 0.22, "harbour", 0.125, { weight: 700 }),
+  // The page of one change request.
+  "page:1": {
+    w: 0.56,
+    h: 0.22,
+    draw: (p) => {
+      p.text("diffly", -0.03, 0, 0.125, TEXT, { weight: 700, align: "center" });
+      p.disc(ACCENT, 0.163, 0.038, 0.017);
+    },
+  },
   "page:2": {
     w: 1.4,
     h: 0.16,
-    draw: (p) => ["Shop", "Stories", "Visit"].forEach((s, i) => p.text(s, -0.6 + i * 0.44, 0.005, 0.1, TEXT, { alpha: 0.75 })),
+    draw: (p) => ["Projects", "Requests", "Reports"].forEach((s, i) => p.text(s, -0.44 + i * 0.45, 0.003, 0.088, TEXT, { align: "center" })),
   },
-  "page:3": line(1.9, 0.34, "Good coffee,", 0.25, { weight: 700 }),
-  "page:4": line(1.4, 0.34, "by the sea", 0.25, { weight: 700 }),
-  "page:5": line(1.6, 0.14, "Roasted in small batches", 0.1, { alpha: 0.75 }),
+  "page:3": line(1.9, 0.34, "Homepage banner", 0.19, { weight: 700 }),
+  "page:4": line(1.4, 0.34, "Corporate website", 0.14, { weight: 600 }),
+  "page:5": line(1.6, 0.14, "Affected page: Home", 0.088),
   "page:6": {
     w: 0.8,
     h: 0.28,
-    draw: (p) => p.text("Shop beans", 0, 0.005, 0.118, ACCENT, { weight: 600, align: "center" }),
+    draw: (p) => p.text("Follow-up", 0, 0.003, 0.12, ACCENT, { weight: 600, align: "center" }),
   },
-  "page:7": product("House blend", (p) => {
-    p.box(TEXT, -0.24, -0.5, 0.48, 0.68, 0.05, 0.72);
-    p.box(PAPER, -0.16, -0.24, 0.32, 0.24, 0.03, 0.95);
-    p.disc(ACCENT, 0, -0.12, 0.07);
+  "page:7": tile("Assigned to", (p) => {
+    [-0.2, 0.2].forEach((x) => {
+      p.disc(TEXT, x, -0.3, 0.1, 0.6);
+      p.fill(TEXT, 0.6, () => p.c.arc(x, 0.06, 0.18, Math.PI, 0));
+    });
+    p.disc(ACCENT, 0, -0.24, 0.12);
+    p.fill(ACCENT, 1, () => p.c.arc(0, 0.16, 0.22, Math.PI, 0));
   }),
-  "page:8": product("Stoneware", (p) => p.cup(ACCENT, -0.04, 0.16, 0.5)),
-  "page:9": product("Visit us", (p) => {
-    p.stroke(TEXT, 0.05, () => {
-      p.c.moveTo(0, 0.18);
-      p.c.bezierCurveTo(-0.5, -0.3, -0.25, -0.54, 0, -0.54);
-      p.c.bezierCurveTo(0.25, -0.54, 0.5, -0.3, 0, 0.18);
-    }, 0.72);
-    p.disc(ACCENT, 0, -0.27, 0.09);
+  "page:8": tile("Work logs", (p) => {
+    p.stroke(TEXT, 0.05, () => p.c.arc(0, -0.16, 0.31, 0, Math.PI * 2), 0.72);
+    p.stroke(ACCENT, 0.05, () => {
+      p.c.moveTo(0, -0.34);
+      p.c.lineTo(0, -0.16);
+      p.c.lineTo(0.13, -0.08);
+    });
   }),
-  "page:10": line(3, 0.16, "Open every day from seven, right on the harbour wall.", 0.105, { alpha: 0.75 }),
+  "page:9": tile("Activity", (p) => {
+    p.stroke(TEXT, 0.03, () => {
+      p.c.moveTo(-0.3, -0.4);
+      p.c.lineTo(-0.3, 0.08);
+    }, 0.5);
+    [-0.4, -0.16, 0.08].forEach((y, i) => {
+      p.disc(i === 0 ? ACCENT : TEXT, -0.3, y, 0.065);
+      p.box(TEXT, -0.14, y - 0.025, 0.5 - i * 0.1, 0.05, 0.025, 0.6);
+    });
+  }),
+  "page:10": line(3, 0.16, "Every edit is recorded, with who made it and when.", 0.095),
   "page:11": {
     w: 4,
     h: 0.5,
     draw: (p) => {
-      p.text("harbour", -1.85, 0, 0.15, TEXT, { weight: 700 });
-      ["Delivery", "Returns", "Contact"].forEach((s, i) => p.text(s, 0.35 + i * 0.58, 0, 0.11, TEXT, { alpha: 0.75 }));
+      p.text("Repeated changes", -1.85, 0, 0.14, TEXT, { weight: 600 });
+      // The chain in small, the newest at the end.
+      p.stroke(TEXT, 0.02, () => {
+        p.c.moveTo(0.5, 0);
+        p.c.lineTo(1.75, 0);
+      }, 0.5);
+      [0, 1, 2, 3, 4].forEach((i) => p.disc(i === 4 ? ACCENT : TEXT, 0.5 + i * 0.3125, 0, i === 4 ? 0.085 : 0.06));
     },
   },
-  // The feature, redrawn by each request. Newest first.
-  "feature:0": {
-    w: 1.9,
-    h: 1.7,
-    draw: (p) => {
-      p.disc(PAPER, 0.42, -0.3, 0.3, 0.35);
-      p.waves(PAPER, 0.42, 0.22);
-      p.waves(PAPER, 0.58, 0.25);
-      p.cup(PAPER, -0.18, 0.46, 0.72);
-      p.text("New season", -0.8, -0.66, 0.15, PAPER, { weight: 600 });
-    },
-  },
-  "feature:1": { w: 1.6, h: 1.4, draw: (p) => p.cup(PAPER, -0.05, 0.42, 0.8) },
-  "feature:2": {
-    w: 1.9,
-    h: 1.1,
-    draw: (p) => {
-      p.text("Summer", -0.78, -0.16, 0.34, TEXT, { weight: 700 });
-      p.text("sale", -0.78, 0.18, 0.34, TEXT, { weight: 700 });
-    },
-  },
-  "feature:3": {
-    w: 1.3,
-    h: 1.3,
-    draw: (p) => {
-      p.disc(TEXT, 0.1, -0.12, 0.26, 0.55);
-      p.waves(TEXT, 0.24, 0.4);
-    },
-  },
-  "feature:4": {
-    w: 1.9,
-    h: 0.9,
-    draw: (p) => {
-      p.disc(TEXT, 0.5, -0.18, 0.1, 0.5);
-      p.fill(TEXT, 0.45, () => {
-        p.c.moveTo(-0.7, 0.3);
-        p.c.lineTo(-0.2, -0.24);
-        p.c.lineTo(0.12, 0.1);
-        p.c.lineTo(0.3, -0.06);
-        p.c.lineTo(0.7, 0.3);
-      });
-    },
-  },
+  // The feature, as each request in the chain changed it. Newest first.
+  ...Object.fromEntries(
+    CHAIN.map(([first, second, source, hours], i): [string, Face] => {
+      const [w, h, size] = CHAIN_SIZES[i]!;
+      const ink = i < 2 ? PAPER : TEXT;
+      const left = -w / 2 + 0.14;
+      return [
+        `feature:${i}`,
+        {
+          w,
+          h,
+          draw: (p) => {
+            p.text(`${ORDINALS[i]} change`, left, -h / 2 + 0.19, 0.12, ink, { alpha: 0.85 });
+            p.text(first, left, -size * 0.45, size, ink, { weight: 700 });
+            p.text(second, left, size * 0.6, size, ink, { weight: 700 });
+            p.text(source, left, h / 2 - 0.17, 0.12, ink, { alpha: 0.85 });
+            p.text(hours, w / 2 - 0.14, h / 2 - 0.17, 0.12, ink, { weight: 600, align: "right" });
+          },
+        },
+      ];
+    }),
+  ),
   lead: {
     w: 1.1,
     h: 0.6,
     draw: (p) => {
       p.text("CR-0087", -0.46, -0.14, 0.11, PAPER, { alpha: 0.8 });
-      p.text("Hero image", -0.46, 0.08, 0.165, PAPER, { weight: 600 });
+      p.text("Banner image", -0.46, 0.08, 0.145, PAPER, { weight: 600 });
     },
   },
   ...Object.fromEntries(

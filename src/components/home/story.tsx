@@ -1,14 +1,14 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SOURCE_LABELS, STATUS_LABELS } from "@/lib/domain/constants";
 import { cn } from "@/lib/cn";
 import { BOARD_STATUSES } from "./board";
 import { EntryLink } from "./entry-link";
 import type { SceneHandle } from "./scene";
 import type { SectionName } from "./sections";
-import { Words } from "./words";
+import { Telegram } from "./telegram";
 
 const clamp = (n: number) => Math.min(Math.max(n, 0), 1);
 
@@ -58,12 +58,10 @@ export function Story() {
       sections.forEach((section, n) => {
         const style = section.style;
         if (motion.matches || !tall.matches) {
-          for (const name of ["--reveal", "--read", "--leave"]) style.removeProperty(name);
+          style.removeProperty("--leave");
           return;
         }
-        // The old text is gone before the new text starts to appear.
-        if (n > 0) style.setProperty("--reveal", clamp((at - 2 * n + 0.4) / 0.5).toFixed(3));
-        if (n > 0) style.setProperty("--read", clamp((at - 2 * n) / 0.55).toFixed(3));
+        // The old text is gone before the new text comes into view.
         // On large screens the last text leaves beside the scene, so it can stay.
         const stays = wide.matches && n === sections.length - 1;
         style.setProperty("--leave", stays ? "0" : clamp((at - 2 * n - 1) / (wide.matches ? 0.4 : 0.16)).toFixed(3));
@@ -113,13 +111,13 @@ export function Story() {
 
       <Chapter name="Overview" first>
         <h1 className="text-[clamp(2.75rem,6vw,5.5rem)] leading-[0.98] font-semibold tracking-[-0.045em] text-balance">
-          <Words effect="word-rise">Every change, under control.</Words>
+          <Telegram>Every change, under control.</Telegram>
         </h1>
-        <Lead rise>
+        <Lead>
           Diffly is one place for every request to change a website: who asked for it, who did the work and how long it took.
         </Lead>
         <div className="mt-8">
-          <div className="word-rise" style={{ "--i": 9 } as CSSProperties}>
+          <div className="rise-in">
             <EntryLink large />
           </div>
         </div>
@@ -130,9 +128,11 @@ export function Story() {
         <Lead>
           Record a request from any source, or import it from Gmail. Each one waits as a draft until an admin or project manager has checked it.
         </Lead>
-        <ul className="block-reveal mt-8 flex flex-wrap gap-x-5 gap-y-2 text-base text-muted">
-          {Object.values(SOURCE_LABELS).map((label) => (
-            <li key={label}>{label}</li>
+        <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-base text-muted">
+          {Object.values(SOURCE_LABELS).map((label, index) => (
+            <li key={label}>
+              <Telegram delay={0.9 + index * 0.07}>{label}</Telegram>
+            </li>
           ))}
         </ul>
       </Chapter>
@@ -140,10 +140,10 @@ export function Story() {
       <Chapter name="Status">
         <Title>Always know where a change stands.</Title>
         <Lead>Every request has a status, a priority, the people working on it and the hours they logged.</Lead>
-        <ol className="block-reveal mt-8 flex flex-wrap gap-x-5 gap-y-2 text-base">
+        <ol className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-base">
           {BOARD_STATUSES.map((status, index) => (
             <li key={status} className={cn("transition-colors duration-300", index === column ? "text-accent" : "text-muted")}>
-              {STATUS_LABELS[status]}
+              <Telegram delay={0.7 + index * 0.07}>{STATUS_LABELS[status]}</Telegram>
             </li>
           ))}
         </ol>
@@ -191,19 +191,13 @@ function Chapter({ name, first, children }: { name: SectionName; first?: boolean
 
 const Title = ({ children }: { children: string }) => (
   <h2 className="text-[clamp(1.75rem,3.2vw,3rem)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance">
-    <Words effect="word-reveal">{children}</Words>
+    <Telegram>{children}</Telegram>
   </h2>
 );
 
-/** The first one rises with the page. The others light up word by word while scrolling. */
-const Lead = ({ rise, children }: { rise?: boolean; children: string }) => (
-  <p
-    className={cn(
-      "mt-5 max-w-[34rem] text-[1.0625rem] leading-relaxed text-pretty",
-      rise ? "word-rise text-muted" : "block-reveal text-fg",
-    )}
-    style={rise ? ({ "--i": 5 } as CSSProperties) : undefined}
-  >
-    {rise ? children : <Words effect="word-read">{children}</Words>}
+/** Follows its title. */
+const Lead = ({ children }: { children: string }) => (
+  <p className="mt-5 max-w-[34rem] text-[1.0625rem] leading-relaxed text-pretty">
+    <Telegram delay={0.45}>{children}</Telegram>
   </p>
 );

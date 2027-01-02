@@ -2,6 +2,7 @@
 
 import { useTheme } from "next-themes";
 import { useEffect, useRef, type PointerEvent } from "react";
+import { ripple } from "./background";
 import { SECTIONS } from "./sections";
 import { scrollToPosition } from "./smooth-scroll";
 
@@ -42,7 +43,7 @@ const bend = (from: Point, corner: Point, to: Point, t: number): Point => {
 interface Stop {
   /** Scroll position where the section becomes the current one. */
   start: number;
-  /** Where choosing its name goes: far enough in for the text to be lit. */
+  /** Where choosing its name goes: halfway through the scene. */
   target: number;
 }
 
@@ -97,6 +98,7 @@ export function ScrollRail() {
     let counting = 0;
     let goal = 0;
     let rolledAt = 0;
+    let section = -1;
     let count = Math.round(clamp(window.scrollY / scrollRange()) * 100);
 
     const showCount = () =>
@@ -172,6 +174,11 @@ export function ScrollRail() {
         return { y, leave: clamp((height - y) / (height * 0.4)), arrive: clamp((height * 0.34 - y) / (height * 0.32)) };
       });
       const current = travel.findLastIndex(({ arrive }) => arrive > 0.5);
+      // A new section announces itself from the marker.
+      if (section >= 0 && current !== section && !still) {
+        ripple(window.innerWidth - WIDTH / 2, HEADER + INSET + clamp(scroll / scrollRange()) * trackHeight(), 0.7);
+      }
+      section = current;
 
       names.current.forEach((name, i) => {
         const { y, leave, arrive } = travel[i]!;

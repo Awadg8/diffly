@@ -86,7 +86,8 @@ function printFaces(shader: WebGLProgramParametersWithUniforms) {
       `#include <color_fragment>
        vec3 inks = texture2D(uFaces, vFrom).rgb * (1.0 - smoothstep(0.0, 0.45, vMix))
                  + texture2D(uFaces, vTo).rgb * smoothstep(0.55, 1.0, vMix);
-       inks *= step(0.5, vFront);
+       // The front and its rounded edge, so nothing printed near the edge is cut off.
+       inks *= step(0.15, vFront);
        diffuseColor.rgb = diffuseColor.rgb * (1.0 - min(inks.r + inks.g + inks.b, 1.0))
                         + vec3(1.0) * inks.r + uText * inks.g + uAccent * inks.b;`,
     );
