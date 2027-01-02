@@ -147,6 +147,42 @@
     animation: rise-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.8s both;
   }
 }
+/* The homepage loader, see preloader.tsx. Without scripts or motion the page is simply there. */
+.preloader {
+  display: none;
+}
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .preloader {
+    display: block;
+  }
+  /* If its script never arrives, the page is shown anyway. */
+  .preloader:not([data-running]) {
+    animation: preloader-give-up 0.5s 12s forwards;
+  }
+  .preloader[data-flying] {
+    pointer-events: none;
+  }
+  .preloader-logo {
+    animation: preloader-spin 4.5s linear infinite;
+  }
+  :root:has(.preloader[data-running]) .rise-in {
+    animation-play-state: paused;
+  }
+}
+@keyframes preloader-spin {
+  from {
+    transform: rotateX(-22deg) rotateY(0deg);
+  }
+  to {
+    transform: rotateX(-22deg) rotateY(360deg);
+  }
+}
+@keyframes preloader-give-up {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
 /* Screens lean back until they are scrolled into place. Browsers without scroll-driven animation show them flat. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {

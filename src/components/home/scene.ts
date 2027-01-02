@@ -51,6 +51,8 @@ export interface SceneOptions {
 export interface SceneHandle {
   /** Settles once the scene can be drawn without holding up the page. */
   ready: Promise<void>;
+  /** Starts the scene: the blocks come in from afar and assemble. */
+  enter: () => void;
   setDark: (dark: boolean) => void;
   /** Prints the reader's own request on the lead card. */
   setRequest: (request: string) => void;
@@ -236,6 +238,9 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
   let busyAt = 0;
   let visible = true;
   let compiled = false;
+  let entered = false;
+  /** How far the scene still has to come in, from 1 to 0. */
+  let away = still ? 0 : 1;
   let disposed = false;
 
   /** With reduced motion each section shows one fixed arrangement, until the next one is halfway in. */
@@ -360,25 +365,28 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
     group.position.y = MathUtils.lerp(from.lift, to.lift, turn);
     group.rotation.x = MathUtils.lerp(from.tilt[0], to.tilt[0], turn) + pointer.easedY * 0.07 + turntable.pitch;
     group.rotation.y = MathUtils.lerp(from.tilt[1], to.tilt[1], turn) + pointer.easedX * 0.12 + turntable.yaw;
-    if (!still) group.rotation.y += Math.sin(time * 0.35) * 0.03;
+    if (!still) group.rotation.y += Math.sin(time * 0.35) * 0.03 - away * 2.4;
 
     // Back off until the formation fits, whichever way the canvas is narrower.
     const height = MathUtils.lerp(from.height, to.height, turn);
     const width = MathUtils.lerp(from.width, to.width, turn);
     camera.position.z = Math.max(height, width / aspect) / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2)) + 2;
+    camera.position.z *= 1 + away * 1.5;
     renderer.render(scene, camera);
   }
 
   function tick(now: number) {
     frame = requestAnimationFrame(tick);
     const target = progress();
-    if (Math.abs(target - shown) > 0.001) busyAt = time;
+    if (Math.abs(target - shown) > 0.001 || away > 0.001) busyAt = time;
     if (time - busyAt > CALM && now - last < 30) return;
     const delta = Math.min((now - last) / 1000, 0.1);
     last = now;
     time += delta;
     // Slow while the page first assembles, then close behind the scroll, which is already smooth.
-    const rate = MathUtils.lerp(2.5, 9, MathUtils.clamp((time - 1.2) / 1.5, 0, 1));
+    // It starts behind the loader, so the blocks stay loose until they can be seen.
+    const rate = time < 0.35 ? 0 : MathUtils.lerp(2.2, 9, MathUtils.clamp((time - 1.6) / 1.5, 0, 1));
+    away = MathUtils.damp(away, 0, 2.2, delta);
     const before = shown;
     shown = MathUtils.damp(shown, target, rate, delta);
     turntable.update(delta, shown - before);
@@ -393,7 +401,7 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
   /** Runs only while the scene can be seen. */
   function schedule() {
     cancelAnimationFrame(frame);
-    if (still || !compiled || !visible || document.hidden) return;
+    if (still || !compiled || !entered || !visible || document.hidden) return;
     last = performance.now();
     frame = requestAnimationFrame(tick);
   }
@@ -480,6 +488,10 @@ export function createScene({ canvas, progress, still, onColumn, onTurn, opens, 
 
   return {
     ready,
+    enter() {
+      entered = true;
+      schedule();
+    },
     setDark,
     setRequest(request) {
       faces.setRequest(request);

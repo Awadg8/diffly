@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
+import { textGate } from "./opening";
 
 /*
  * The "Telegram" effect from Codrops' Text Character Animations, rewritten without GSAP.
@@ -69,7 +70,8 @@ function readLines(root: HTMLElement): Word[][] {
   return lines;
 }
 
-function play(root: HTMLElement, delay: number): Animation[] {
+/** Measures the text, and returns what plays it. */
+function prepare(root: HTMLElement, delay: number): () => Animation[] {
   const running: Animation[] = [];
   const animate = (element: HTMLElement, from: Keyframe, to: Keyframe, at: number, duration: number, easing: string) =>
     running.push(element.animate([from, to], { delay: at * 1000, duration: duration * 1000, easing, fill: "both" }));
@@ -90,23 +92,25 @@ function play(root: HTMLElement, delay: number): Animation[] {
     return { words, content, packed };
   });
 
-  lines.forEach(({ words, content, packed }, lineIndex) => {
-    const start = delay + lineIndex * TIMING.line;
-    const open = start + Math.max(0, content.length - 1) * TIMING.word + TIMING.open;
-    content.forEach((word, i) => {
-      word.letters.forEach((letter, n) => appear(letter, "40%", start + i * TIMING.word + n * TIMING.letter, TIMING.enter, EXPO_OUT));
-      const from = { transform: `translateX(${packed[i]}px)` };
-      animate(word.element, from, { transform: "none" }, open + i * TIMING.slideStagger, TIMING.slide, IN_OUT);
+  return () => {
+    lines.forEach(({ words, content, packed }, lineIndex) => {
+      const start = delay + lineIndex * TIMING.line;
+      const open = start + Math.max(0, content.length - 1) * TIMING.word + TIMING.open;
+      content.forEach((word, i) => {
+        word.letters.forEach((letter, n) => appear(letter, "40%", start + i * TIMING.word + n * TIMING.letter, TIMING.enter, EXPO_OUT));
+        const from = { transform: `translateX(${packed[i]}px)` };
+        animate(word.element, from, { transform: "none" }, open + i * TIMING.slideStagger, TIMING.slide, IN_OUT);
+      });
+      words
+        .filter((w) => w.small)
+        .flatMap((w) => w.letters)
+        .forEach((letter, n) => appear(letter, "40%", open + TIMING.rise + n * TIMING.riseStagger, TIMING.land, CUBIC_OUT));
+      words
+        .flatMap((w) => w.punctuation)
+        .forEach((mark, n) => appear(mark, "-60%", open + TIMING.rise + TIMING.punctuate + n * TIMING.drop, TIMING.land, CUBIC_OUT));
     });
-    words
-      .filter((w) => w.small)
-      .flatMap((w) => w.letters)
-      .forEach((letter, n) => appear(letter, "40%", open + TIMING.rise + n * TIMING.riseStagger, TIMING.land, CUBIC_OUT));
-    words
-      .flatMap((w) => w.punctuation)
-      .forEach((mark, n) => appear(mark, "-60%", open + TIMING.rise + TIMING.punctuate + n * TIMING.drop, TIMING.land, CUBIC_OUT));
-  });
-  return running;
+    return running;
+  };
 }
 
 /** A word and its closing punctuation, which comes in by itself. */
@@ -137,10 +141,14 @@ export function Telegram({ children, delay = 0, className, by = "letter" }: Tele
     const start = async () => {
       if (running.length || root.dataset.shown !== undefined) return;
       const mine = ++run;
-      // Line breaks depend on the font.
-      await document.fonts.ready;
+      // Line breaks depend on the font, and nothing can be seen behind the loader.
+      await Promise.all([document.fonts.ready, textGate.promise]);
       if (mine !== run) return;
-      running = play(root, delay);
+      const play = prepare(root, delay);
+      // Texts often start together. Once all are measured they can move, or each would make the next one wait for a new layout.
+      await Promise.resolve();
+      if (mine !== run) return;
+      running = play();
       await Promise.all(running.map((a) => a.finished)).catch(() => {});
       if (mine !== run) return;
       // Back to plain text, which can wrap differently when the window changes.
