@@ -36,22 +36,26 @@ const FEATURE: Box[] = [
   [1.35, 1.25, 1.3, 1.3, 0.3],
   [1.05, 1.45, 1.9, 0.9, 0.3],
 ];
+/** Too thin to see: only what is printed on it shows. */
+const PRINT = 0.006;
 const PAGE: Box[] = [
-  [-1.72, 2.45, 0.56, 0.22, 0.12],
-  [1.3, 2.45, 1.4, 0.16, 0.08],
-  [-1.05, 1.72, 1.9, 0.34, 0.14],
-  [-1.3, 1.26, 1.4, 0.34, 0.14],
-  [-1.2, 0.84, 1.6, 0.14, 0.08],
-  [-1.6, 0.46, 0.8, 0.28, 0.16],
+  [-1.72, 2.45, 0.56, 0.22, PRINT],
+  [1.3, 2.45, 1.4, 0.16, PRINT],
+  [-1.05, 1.72, 1.9, 0.34, PRINT],
+  [-1.3, 1.26, 1.4, 0.34, PRINT],
+  [-1.2, 0.84, 1.6, 0.14, PRINT],
+  [-1.6, 0.46, 0.8, 0.28, 0.07],
   [-1.39, -0.7, 1.22, 1.3, 0.18],
   [0, -0.7, 1.22, 1.3, 0.18],
   [1.39, -0.7, 1.22, 1.3, 0.18],
-  [-0.5, -1.72, 3, 0.16, 0.08],
+  [-0.5, -1.72, 3, 0.16, PRINT],
   [0, -2.35, 4, 0.5, 0.1],
 ];
 export const SLOTS = PAGE.length + 1;
 const PAGE_DEPTH = 0.08;
 
+/** The blocks that others lie on come first. */
+export const SHEETS = VERSIONS;
 export const BLOCKS = VERSIONS * SLOTS;
 const LINKS = VERSIONS - 1;
 export const COUNT = VERSIONS + BLOCKS + LINKS + VERSIONS;
