@@ -2,6 +2,7 @@ import { CanvasTexture, LinearMipmapLinearFilter, NoColorSpace, Vector4 } from "
 import { STATUS_LABELS } from "@/lib/domain/constants";
 import { LOGO_PATH } from "@/components/layout/brand";
 import { BOARD_STATUSES } from "./board";
+import { ASKS, CHAIN, OWN_ID, TASKS } from "./sample";
 
 /**
  * What is printed on the blocks. Everything is drawn once into one texture.
@@ -16,41 +17,9 @@ const PX = 236;
 const SIZE = 2048;
 const GAP = 8;
 
-/** Example requests, the same ones that scripts/seed-local.ts adds to a local copy of Diffly. */
-const ASKS = [
-  ["mail", "Email", "Change the", "banner image"],
-  ["chat", "WhatsApp", "Restore the", "previous layout"],
-  ["phone", "Phone call", "Order export", "is failing"],
-  ["pen", "Figma", "Simplify the", "application form"],
-  ["people", "Meeting", "Show partner", "prices by region"],
-  ["mail", "Email", "Update our", "office address"],
-  ["chat", "Verbal", "New banner", "text and button"],
-  ["people", "Meeting", "Filter the", "news by year"],
-] as const;
 export const ASK_COUNT = ASKS.length;
-
-const TASKS = [
-  "Application form",
-  "Office address",
-  "Cookie consent",
-  "Newsroom filter",
-  "Broken links",
-  "Order export",
-  "Sign-in session",
-  "Press contact",
-  "Currency switch",
-  "Partner prices",
-];
 export const TASK_COUNT = TASKS.length;
 
-/** One banner, changed five times: what each request in the chain asked for, and the hours it took. */
-const CHAIN = [
-  ["Change", "image", "Email", "3 h"],
-  ["Restore", "layout", "WhatsApp", "3 h"],
-  ["New text", "and button", "Verbal", "2 h"],
-  ["Change", "image", "Email", "1.5 h"],
-  ["Banner", "redesign", "Figma", "7 h"],
-] as const;
 /** Sizes match FEATURE in formations.ts. */
 const CHAIN_SIZES = [
   [1.9, 1.7, 0.3],
@@ -59,10 +28,6 @@ const CHAIN_SIZES = [
   [1.3, 1.3, 0.23],
   [1.9, 0.9, 0.2],
 ] as const;
-
-/** Newest first, like the versions in the scene. */
-const CHAIN_IDS = ["CR-0087", "CR-0063", "CR-0041", "CR-0026", "CR-0012"];
-const ORDINALS = ["5th", "4th", "3rd", "2nd", "1st"];
 
 class Pen {
   constructor(
@@ -82,6 +47,28 @@ class Pen {
     c.fillStyle = ink;
     c.fillText(s, x, y);
     c.globalAlpha = 1;
+  }
+  /** Breaks a text into at most `lines` lines that fit the width, and ends it with an ellipsis if it is longer. */
+  wrap(s: string, width: number, size: number, lines: number, weight = 600): string[] {
+    const { c } = this;
+    // Measured large, because browsers round the widths of tiny type.
+    c.font = `${weight} 100px ${this.font}`;
+    const fits = (t: string) => (c.measureText(t).width / 100) * size <= width;
+    const out: string[] = [];
+    let rest = s.trim().split(/\s+/);
+    while (rest.length && out.length < lines) {
+      let count = rest.length;
+      while (count > 1 && !fits(rest.slice(0, count).join(" "))) count--;
+      let line = rest.slice(0, count).join(" ");
+      rest = rest.slice(count);
+      const cut = !fits(line) || (rest.length > 0 && out.length === lines - 1);
+      if (cut) {
+        while (line.length > 1 && !fits(`${line}…`)) line = line.slice(0, -1);
+        line = `${line.trimEnd()}…`;
+      }
+      out.push(line);
+    }
+    return out;
   }
   fill(ink: string, alpha: number, path: () => void) {
     const { c } = this;
@@ -237,7 +224,7 @@ const FACES: Record<string, Face> = {
   },
   // The feature, as each request in the chain changed it. Newest first.
   ...Object.fromEntries(
-    CHAIN.map(([first, second, source, hours], i): [string, Face] => {
+    CHAIN.map(({ nth, lines: [first, second], source, hours }, i): [string, Face] => {
       const [w, h, size] = CHAIN_SIZES[i]!;
       const ink = i < 2 ? PAPER : TEXT;
       const left = -w / 2 + 0.14;
@@ -247,7 +234,7 @@ const FACES: Record<string, Face> = {
           w,
           h,
           draw: (p) => {
-            p.text(`${ORDINALS[i]} change`, left, -h / 2 + 0.19, 0.12, ink, { alpha: 0.85 });
+            p.text(`${nth} change`, left, -h / 2 + 0.19, 0.12, ink, { alpha: 0.85 });
             p.text(first, left, -size * 0.45, size, ink, { weight: 700 });
             p.text(second, left, size * 0.6, size, ink, { weight: 700 });
             p.text(source, left, h / 2 - 0.17, 0.12, ink, { alpha: 0.85 });
@@ -281,7 +268,7 @@ const FACES: Record<string, Face> = {
     },
   },
   ...Object.fromEntries(
-    ASKS.map(([icon, source, first, second], i): [string, Face] => {
+    ASKS.map(({ icon, source, lines: [first, second] }, i): [string, Face] => {
       const ink = i === 0 ? PAPER : TEXT;
       return [
         `ask:${i}`,
@@ -299,13 +286,13 @@ const FACES: Record<string, Face> = {
     }),
   ),
   ...Object.fromEntries(
-    TASKS.map((task, i): [string, Face] => [
+    TASKS.map(({ title }, i): [string, Face] => [
       `task:${i}`,
       {
         w: 1.1,
         h: 0.42,
         draw: (p) => {
-          p.text(task, -0.47, -0.065, 0.113, TEXT, { weight: 600 });
+          p.text(title, -0.47, -0.065, 0.113, TEXT, { weight: 600 });
           p.box(TEXT, -0.47, 0.07, 0.3 + ((i * 7) % 4) * 0.07, 0.035, 0.017, 0.3);
           p.disc(i % 4 === 1 ? ACCENT : TEXT, 0.43, 0.088, 0.045, i % 4 === 1 ? 1 : 0.35);
         },
@@ -316,18 +303,39 @@ const FACES: Record<string, Face> = {
     BOARD_STATUSES.map((status, i): [string, Face] => [`status:${i}`, line(1.1, 0.26, STATUS_LABELS[status], 0.13, { weight: 600 })]),
   ),
   ...Object.fromEntries(
-    CHAIN_IDS.map((id, i): [string, Face] => [
+    CHAIN.map(({ id }, i): [string, Face] => [
       `id:${i}`,
       { w: 1.9, h: 0.5, draw: (p) => p.text(id, 0, 0.01, 0.34, TEXT, { weight: 600, align: "center" }) },
     ]),
   ),
   ...Object.fromEntries(
-    ORDINALS.map((nth, i): [string, Face] => [
+    CHAIN.map(({ nth }, i): [string, Face] => [
       `nth:${i}`,
       { w: 0.42, h: 0.42, draw: (p) => p.text(nth, 0, 0, 0.17, i < 2 ? PAPER : TEXT, { weight: 600, align: "center" }) },
     ]),
   ),
 };
+
+/** The blocks that the reader's own request is printed on, once there is one. */
+const ownFaces = (request: string): Record<string, Face> => ({
+  "ask:0": {
+    w: 1.15,
+    h: 0.72,
+    draw: (p) => {
+      p.icon("people", -0.42, -0.2, 0.15, PAPER);
+      p.text("You", -0.3, -0.195, 0.1, PAPER, { alpha: 0.75 });
+      p.wrap(request, 0.98, 0.125, 2).forEach((text, i) => p.text(text, -0.49, 0.03 + i * 0.16, 0.125, PAPER, { weight: 600 }));
+    },
+  },
+  lead: {
+    w: 1.1,
+    h: 0.6,
+    draw: (p) => {
+      p.text(OWN_ID, -0.46, -0.18, 0.1, PAPER, { alpha: 0.8 });
+      p.wrap(request, 0.92, 0.12, 2).forEach((text, i) => p.text(text, -0.46, 0.01 + i * 0.15, 0.12, PAPER, { weight: 600 }));
+    },
+  },
+});
 
 /** Packs the faces into rows, tallest first. `rect` gives a face's place as offset and size. */
 export function createFaces(fontFamily: string, anisotropy: number) {
@@ -336,6 +344,19 @@ export function createFaces(fontFamily: string, anisotropy: number) {
   const c = canvas.getContext("2d")!;
   c.fillStyle = "#000";
   c.fillRect(0, 0, SIZE, SIZE);
+
+  const print = (face: Face, x: number, y: number, w: number, h: number) => {
+    c.save();
+    c.beginPath();
+    c.rect(x, y, w, h);
+    c.clip();
+    c.fillStyle = "#000";
+    c.fillRect(x, y, w, h);
+    c.translate(x + w / 2, y + h / 2);
+    c.scale(PX, PX);
+    face.draw(new Pen(c, face.w, face.h, fontFamily));
+    c.restore();
+  };
 
   const rects = new Map<string, Vector4>();
   let x = GAP * 2;
@@ -350,14 +371,7 @@ export function createFaces(fontFamily: string, anisotropy: number) {
       row = 0;
     }
     if (y + h > SIZE) throw new Error("The homepage block texture is full");
-    c.save();
-    c.beginPath();
-    c.rect(x, y, w, h);
-    c.clip();
-    c.translate(x + w / 2, y + h / 2);
-    c.scale(PX, PX);
-    face.draw(new Pen(c, face.w, face.h, fontFamily));
-    c.restore();
+    print(face, x, y, w, h);
     rects.set(name, new Vector4(x / SIZE, 1 - (y + h) / SIZE, w / SIZE, h / SIZE));
     x += w + GAP;
     row = Math.max(row, h);
@@ -372,5 +386,12 @@ export function createFaces(fontFamily: string, anisotropy: number) {
   const backs = new Map([...rects].map(([name, { x, y, z, w }]) => [`back:${name}`, new Vector4(x, y, -z, w)]));
   /** With "back:" before its name a face is printed on the back only, which a negative width tells the shader. */
   const rect = (name: string | undefined) => (name && (rects.get(name) ?? backs.get(name))) || blank;
-  return { texture, rect };
+  const setRequest = (request: string) => {
+    for (const [name, face] of Object.entries(ownFaces(request))) {
+      const { x, y, z, w } = rects.get(name)!;
+      print(face, x * SIZE, (1 - y - w) * SIZE, z * SIZE, w * SIZE);
+    }
+    texture.needsUpdate = true;
+  };
+  return { texture, rect, setRequest };
 }

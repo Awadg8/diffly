@@ -1,4 +1,5 @@
 import {
+  Box3,
   Color,
   DirectionalLight,
   DynamicDrawUsage,
@@ -14,8 +15,11 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   Quaternion,
+  Ray,
+  Raycaster,
   RGBADepthPacking,
   Scene,
+  Vector2,
   Vector3,
   WebGLRenderer,
   WebGLRenderTarget,
@@ -23,7 +27,7 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { createFaces } from "./faces";
-import { BOARD, boardColumn, COUNT, KEYFRAMES, LEAD, LOOSE, STILLS } from "./formations";
+import { BLOCKS, BOARD, boardColumn, CHART, COUNT, FLOOR, KEYFRAMES, LEAD, LOOSE, SLOTS, STILLS } from "./formations";
 import { createTurntable } from "./turntable";
 
 export interface SceneOptions {
@@ -38,17 +42,29 @@ export interface SceneOptions {
   onColumn: (column: number) => void;
   /** Called whenever the reader turns the scene by dragging it. */
   onTurn: () => void;
+  /** Which blocks can be opened, by what is printed on them. */
+  opens: (face: string | undefined) => boolean;
+  /** Called with the block that was clicked, or null for a click beside them. */
+  onOpen: (face: string | null, x: number, y: number) => void;
 }
 
 export interface SceneHandle {
   /** Settles once the scene can be drawn without holding up the page. */
   ready: Promise<void>;
   setDark: (dark: boolean) => void;
+  /** Prints the reader's own request on the lead card. */
+  setRequest: (request: string) => void;
+  /** How tall the blue bar of the chart is, where 1 is the example's own height. */
+  setCost: (scale: number) => void;
+  /** Raises the blocks with this print, until called with null. */
+  raise: (face: string | null) => void;
   dispose: () => void;
 }
 
 const RADIUS = 0.07;
 const MAX_STAGGER = 0.45;
+/** How far a block comes forward when it is pointed at. */
+const RAISE = 0.16;
 /** Seconds without input after which it only sways, and half the frames are enough. */
 const CALM = 0.6;
 
@@ -120,7 +136,7 @@ function printFaces(shader: WebGLProgramParametersWithUniforms) {
 const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
 /** Throws if the browser has no WebGL. The page reads fine without the scene. */
-export function createScene({ canvas, progress, still, onColumn, onTurn }: SceneOptions): SceneHandle {
+export function createScene({ canvas, progress, still, onColumn, onTurn, opens, onOpen }: SceneOptions): SceneHandle {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = NeutralToneMapping;
@@ -190,7 +206,23 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
     onTurn();
     busyAt = time + 2;
     if (still) draw();
+  }, (event) => {
+    const hit = blockAt(event.clientX, event.clientY);
+    onOpen(hit < 0 ? null : faceOf(hit)!, event.clientX, event.clientY);
   });
+  const raycaster = new Raycaster();
+  const ray = new Ray();
+  const box = new Box3();
+  const point = new Vector3();
+  const forward = new Vector3();
+  const paper = new Color(0xffffff);
+  /** How far each block has come forward, 0 to 1. */
+  const raised = new Float32Array(COUNT);
+  let raisedFace: string | null = null;
+  let hovered = -1;
+  let mouse: Vector2 | null = null;
+  let cost = 1;
+  let shownCost = 1;
   const pointer = { x: 0, y: 0, easedX: 0, easedY: 0 };
 
   let aspect = 1;
@@ -206,9 +238,9 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
   let compiled = false;
   let disposed = false;
 
-  /** With reduced motion each section shows one fixed arrangement. */
+  /** With reduced motion each section shows one fixed arrangement, until the next one is halfway in. */
   function stillFrame() {
-    return STILLS[MathUtils.clamp(Math.round(progress() / 2), 0, STILLS.length - 1)]!;
+    return STILLS[MathUtils.clamp(Math.floor((progress() + 0.5) / 2), 0, STILLS.length - 1)]!;
   }
 
   /** Scrolling carries the lead card over the board. It rests in each column, then hops to the next. */
@@ -235,6 +267,44 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
       facesTo.setXYZW(i, b.x, b.y, b.z, b.w);
     }
     facesFrom.needsUpdate = facesTo.needsUpdate = true;
+  }
+
+  /** What is printed on a block right now. */
+  function faceOf(i: number) {
+    const index = MathUtils.clamp(Math.round(shown), 0, KEYFRAMES.length - 1);
+    return KEYFRAMES[index]!.poses[i]!.face;
+  }
+
+  /** The block at a point of the window, or -1. Their sizes are set in the shader, so three.js cannot tell. */
+  function blockAt(x: number, y: number) {
+    const rect = canvas.getBoundingClientRect();
+    raycaster.setFromCamera(new Vector2(((x - rect.left) / rect.width) * 2 - 1, 1 - ((y - rect.top) / rect.height) * 2), camera);
+    let nearest = Infinity;
+    let hit = -1;
+    for (let i = 0; i < COUNT; i++) {
+      size.fromBufferAttribute(sizes, i);
+      if (size.x < 0.05 || size.y < 0.05) continue;
+      mesh.getMatrixAt(i, matrix);
+      ray.copy(raycaster.ray).applyMatrix4(matrix.premultiply(group.matrixWorld).invert());
+      if (!ray.intersectBox(box.setFromCenterAndSize(point.set(0, 0, 0), size), point)) continue;
+      const distance = point.distanceTo(ray.origin);
+      if (distance < nearest) {
+        nearest = distance;
+        hit = i;
+      }
+    }
+    return hit >= 0 && opens(faceOf(hit)) ? hit : -1;
+  }
+
+  function pointAtBlocks(delta: number) {
+    const held = canvas.dataset.dragging !== undefined;
+    hovered = mouse && !held ? blockAt(mouse.x, mouse.y) : -1;
+    canvas.style.cursor = hovered >= 0 ? "pointer" : "";
+    for (let i = 0; i < COUNT; i++) {
+      const target = i === hovered || (raisedFace !== null && faceOf(i) === raisedFace) ? 1 : 0;
+      if (Math.abs(target - raised[i]!) > 0.002) busyAt = Math.max(busyAt, time);
+      raised[i] = still ? target : MathUtils.damp(raised[i]!, target, 12, delta);
+    }
   }
 
   function draw() {
@@ -265,12 +335,21 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
       if (!still && loose > 0 && i >= LEAD) position.y += Math.sin(time * 0.7 + i * 1.7) * 0.13 * loose;
       rotation.slerpQuaternions(a.rotation, b.rotation, t);
       size.lerpVectors(a.size, b.size, t);
+      // The blue bar follows the reader's numbers, as far as the chart has formed.
+      if (index === CHART && shownCost !== 1 && (i - LEAD) % SLOTS === 0 && i >= LEAD && i < LEAD + BLOCKS) {
+        const scale = MathUtils.lerp(1, shownCost, t);
+        position.y = FLOOR + (position.y - FLOOR) * scale;
+        size.y *= scale;
+      }
+      const lift = raised[i]!;
+      if (lift > 0) position.add(forward.set(0, 0, RAISE * lift).applyQuaternion(rotation));
       matrix.compose(position, rotation, one);
       mesh.setMatrixAt(i, matrix);
       sizes.setXYZ(i, size.x, size.y, size.z);
       // The same print on both sides needs no fade.
       facesMix.setX(i, a.face === b.face ? 0 : t);
-      mesh.setColorAt(i, color.lerpColors(neutral, accent, MathUtils.lerp(a.accent, b.accent, t)));
+      color.lerpColors(neutral, accent, MathUtils.lerp(a.accent, b.accent, t));
+      mesh.setColorAt(i, color.lerp(paper, lift * 0.14));
     }
     facesMix.needsUpdate = true;
     mesh.instanceMatrix.needsUpdate = true;
@@ -303,6 +382,9 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
     const before = shown;
     shown = MathUtils.damp(shown, target, rate, delta);
     turntable.update(delta, shown - before);
+    if (Math.abs(cost - shownCost) > 0.001) busyAt = time;
+    shownCost = MathUtils.damp(shownCost, cost, 8, delta);
+    pointAtBlocks(delta);
     pointer.easedX = MathUtils.damp(pointer.easedX, pointer.x, 3, delta);
     pointer.easedY = MathUtils.damp(pointer.easedY, pointer.y, 3, delta);
     draw();
@@ -341,6 +423,18 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
     pointer.y = (event.clientY / window.innerHeight) * 2 - 1;
   }
 
+  const onMouse = (event: PointerEvent) => {
+    if (event.pointerType !== "mouse") return;
+    mouse = (mouse ?? new Vector2()).set(event.clientX, event.clientY);
+    if (still) {
+      pointAtBlocks(0);
+      draw();
+    }
+  };
+  const onMouseLeave = () => {
+    mouse = null;
+  };
+
   function setDark(dark: boolean) {
     neutral.set(dark ? "#4a4d53" : "#eceef1");
     accent.set(dark ? "#3b82f6" : "#2563eb");
@@ -358,6 +452,8 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
   });
   resizing.observe(canvas);
   seeing.observe(canvas);
+  canvas.addEventListener("pointermove", onMouse);
+  canvas.addEventListener("pointerleave", onMouseLeave);
   document.addEventListener("visibilitychange", schedule);
   if (still) window.addEventListener("scroll", onScroll, { passive: true });
   else window.addEventListener("pointermove", onPointer, { passive: true });
@@ -385,11 +481,29 @@ export function createScene({ canvas, progress, still, onColumn, onTurn }: Scene
   return {
     ready,
     setDark,
+    setRequest(request) {
+      faces.setRequest(request);
+      if (still) draw();
+    },
+    setCost(scale) {
+      cost = scale;
+      if (!still) return;
+      shownCost = scale;
+      draw();
+    },
+    raise(face) {
+      raisedFace = face;
+      if (!still) return;
+      pointAtBlocks(0);
+      draw();
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);
       turntable.dispose();
       resizing.disconnect();
+      canvas.removeEventListener("pointermove", onMouse);
+      canvas.removeEventListener("pointerleave", onMouseLeave);
       seeing.disconnect();
       document.removeEventListener("visibilitychange", schedule);
       window.removeEventListener("scroll", onScroll);

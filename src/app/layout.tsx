@@ -11,6 +11,10 @@ export const metadata: Metadata = {
   title: { default: "Diffly — Website Change Management", template: "%s · Diffly" },
   applicationName: "Diffly",
   description: "A centralized platform to capture, track, organize and manage website change requests.",
+  // Link previews need full addresses.
+  metadataBase: process.env.APP_URL ? new URL(process.env.APP_URL) : undefined,
+  openGraph: { siteName: "Diffly", type: "website" },
+  twitter: { card: "summary_large_image" },
   robots: { index: false, follow: false },
 };
 
